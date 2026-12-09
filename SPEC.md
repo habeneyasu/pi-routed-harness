@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.1, frozen 2026-12-08. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.2, frozen 2026-12-08, amended 2026-12-09. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -242,7 +242,7 @@ For prefix `P` tokens:
 **Step up** one tier when the weighted signal score in the last `window` calls reaches `step_up.threshold`. At least two different signals count toward the score.
 
 **Step down** one tier when both hold:
-- `step_down.clean_calls` calls in a row with no S1–S4
+- `step_down.min_clean_calls` calls in a row with no S1–S4
 - the R3 payback rule passes, which it does most cheaply at a cache reset or a sub-task start
 
 **No-switch rules** (`no_switch.*`): stay on the current model when any of these holds.
@@ -255,9 +255,9 @@ For prefix `P` tokens:
 | `no_switch.payback` | The R3 payback test fails and no floor or step-up applies |
 | `no_switch.window` | The target window is too small (R5) |
 | `no_switch.ceiling` | Ceiling reached, so step-ups are refused (R1) |
-| `no_switch.min_confidence` | Engine confidence is below the threshold |
+| `no_switch.low_confidence` | Engine confidence is below `no_switch.min_confidence` |
 
-All thresholds (`s3_*`, `s4_turns`, `window`, `threshold`, `clean_calls`, `cooldown_calls`, `min_confidence`) are set from **tuning runs only** and documented in `POLICY.md`.
+All thresholds (`s3_*`, `s4_turns`, `window`, `threshold`, `min_clean_calls`, `cooldown_calls`, `min_confidence`) are set from **tuning runs only** and documented in `POLICY.md`.
 
 **Check:** unit tests on recorded tool-result sequences. Every step in a trace carries the signals and the rule id.
 
@@ -422,7 +422,7 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | F2 | **Finding:** Pi's `--model` fuzzy match resolved `router/auto` to **OpenRouter's `auto` model** when our virtual model was not registered (2026-12-08, no API call made) | Distinctive id `routed-harness/auto`; Best runs valid only with `plugin_loaded` and in-pool models (R9); incident I7; KNOWN_GAPS / Ownership |
 | Q1 | Harbor may reject the model name `routed-harness/auto` | Test on the first Harbor run; if rejected, the adapter passes `--model` itself |
 | Q2 | The OpenRouter key may not reach the task container | The adapter forwards `OPENROUTER_API_KEY` for Best |
-| Q3 | YAML parsing inside the plugin | Bundle with esbuild into one file, or fall back to a small parser |
+| Q3 | YAML parsing inside the plugin | **Resolved (v1.2):** Pi extensions cannot import Pi's own `yaml`. The plugin has its own `package.json` pinning `yaml` 2.9.0 (ISC, no dependencies, no install scripts); `npm ci` installs it locally, and the Harbor adapter uploads it with the plugin |
 | Q4 | OpenAI cache retention for our org (`in_memory` vs. `24h`) | Observe from `cached_tokens` across idle gaps; set the TTL in `pricing.json` |
 | Q5 | Gemini caching starts at 4,096 tokens | The estimator treats shorter prefixes as uncached |
 | Q6 | R6 thresholds and `expected_calls_per_task` | Set from tuning runs only; documented in `POLICY.md` |
@@ -452,3 +452,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 0.2 | 2026-12-08 | 12 fixes from the check against both briefs |
 | 1.0 | 2026-12-08 | Frozen: model pool and cost-ceiling behaviour. Virtual model renamed `router/auto` → `routed-harness/auto` (F2). F1 corrected. I7 rewritten from the F2 observation |
 | 1.1 | 2026-12-08 | `direct_tier` must fit the summary input (`direct.window_fit`), found while writing incident I3 |
+| 1.2 | 2026-12-09 | Q3 resolved (yaml as a plugin dependency). Policy rule ids fixed in `POLICY.md`, adding `engine.advice`, `stay.same_tier`, `no_switch.not_clean` and `direct.tier`; rule `no_switch.min_confidence` renamed `no_switch.low_confidence` and setting `step_down.clean_calls` renamed `min_clean_calls`, so no rule id doubles as a setting. Clarified: mid-task moves *up* come from signals or floors; engine advice to go up fails the payback test, as R3 implies. Effort-only changes are made only by the latency rule |

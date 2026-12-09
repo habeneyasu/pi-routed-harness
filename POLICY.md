@@ -1,0 +1,57 @@
+# Routing policy (v1.0)
+
+This page explains, in plain words, how the router picks a model for each step of a coding task. The rules live in one file, [`plugin/policy.yaml`](plugin/policy.yaml). Each rule below shows the **rule id** that appears in the decision records and traces, so any decision can be traced back to a sentence on this page.
+
+## The three tiers
+| Tier | Model | Price (input / output, USD per 1M tokens) |
+|---|---|---|
+| cheap | `google/gemini-3.5-flash-lite` | 0.30 / 2.50 |
+| mid | `google/gemini-3.8-flash` | 0.75 / 3.75 |
+| strong | `openai/gpt-5.4` | 2.50 / 15.00 |
+
+## Who decides
+1. An **engine** gives *advice*: a model, a reasoning effort and how confident it is.
+2. The **policy** (this page) makes the decision. The advice can never override a rule below.
+
+## The rules, in the order they are applied
+
+| Rule id | Plain-language rule |
+|---|---|
+| `no_switch.off` | **Routing off.** With `/route off` or `ROUTER_OFF=1`, every call uses `openai/gpt-5.4`, the same single model as configuration A. |
+| `direct.tier` | **Summaries.** When Pi summarises a long conversation (compaction), the summary is written by the `mid` model, or by `strong` if sensitive code is involved. |
+| `direct.window_fit` | **Summaries must fit.** If that model cannot hold the conversation, the cheapest model that can hold it writes the summary instead. |
+| `no_switch.sticky_retry` | **Retries stay put.** A failed call is retried on the same model, unless the error says the conversation was too long or the provider was overloaded. |
+| `engine.advice` | **The engine's advice** is the starting point, and on the first call of a task it is taken as given (raised to any floor). |
+| `step_up.signals` | **Step up on trouble.** When warning signals add up to a score of 3 or more, from at least 2 different kinds (failed commands, failing tests, the same code edited again and again, no progress), the router moves up one tier. |
+| `step_down.clean_calls` | **Step down when calm.** After 6 calls in a row with no warning signals, the router may move down one tier, never more at once. |
+| `no_switch.not_clean` | **Not calm yet.** If the engine suggests a cheaper tier before those 6 clean calls, the router stays. |
+| `ceiling.reached` | **Spending limit ($3 per task).** Once a task has spent $3, the router stops stepping up and moves to the cheapest tier allowed. The task is never stopped. |
+| `floor.payments`, `floor.auth` | **Sensitive code gets the strong model.** As soon as the task touches `payments/` or `auth/`, or the task text names them, the strong model is used. Nothing (not the engine, not the task text, not the spending limit) can push below this floor. Floors are approved by Security. |
+| `latency.reduce_effort` | **Too slow.** If the typical (median) call over the last 5 takes longer than 25 seconds, and no floor or step-up is active, the reasoning effort is lowered one level. |
+| `stay.same_tier` | **Nothing to change.** The decision matches the current model and effort. |
+
+### When the router will not switch
+Even when a rule above suggests a different model, the router stays where it is if:
+
+| Rule id | Reason |
+|---|---|
+| `no_switch.cooldown` | Fewer than 4 calls have passed since the last switch. This stops flip-flopping. |
+| `no_switch.window` | The new model cannot hold the conversation, so switching would force Pi to summarise it and lose detail. |
+| `no_switch.low_confidence` | The engine is less than 60% confident. |
+| `no_switch.payback` | Switching would cost more now (the new model has to read the whole conversation at full price) than it would save in the calls left. |
+
+**A floor overrides all four.** When a switch is forced into a model that cannot hold the conversation, the record says so ("forced compaction").
+
+## Why moving up costs more than moving down
+The current model has the conversation "cached", so re-reading it is cheap, at 10% of the normal price. A new model must read everything at full price. On a 60,000-token conversation:
+- Moving from strong to cheap costs $0.018 once and saves about $0.013 on every later call.
+- Moving from cheap to strong costs $0.15 once and saves nothing per call.
+
+So the router moves **down** for money, and **up** only for a reason: warning signals or a floor.
+
+**Effort changes** also reset the cache, according to OpenAI's and Google's documentation, so the router changes effort only for the latency rule.
+
+## Changing this policy
+- Edit `plugin/policy.yaml`, raise `version`, and replay past traces to see what would have changed before merging.
+- Floors need Security approval.
+- Thresholds marked as starting values in `policy.yaml` are set from tuning runs, never from held-out results.

@@ -1,0 +1,44 @@
+# Routing policy for pi-routed-harness.
+# Plain-language guide to every rule: POLICY.md. Change only through a reviewed,
+# versioned commit, checked against past traces first (scripts/replay_policy).
+version: "1.0"
+
+# Which model does each tier use?
+allowed_models:
+  cheap: google/gemini-3.5-flash-lite
+  mid: google/gemini-3.8-flash
+  strong: openai/gpt-5.4
+
+# Routing switched off (/route off or ROUTER_OFF=1): use this one model, as configuration A does.
+off_model: openai/gpt-5.4
+
+# Sensitive code always gets at least this tier, whatever the engine or the task text says.
+floors:
+  - name: payments
+    paths: ["payments/**"]
+    min_tier: strong
+  - name: auth
+    paths: ["auth/**"]
+    min_tier: strong
+
+# Spending limit per task, in US dollars. The task is never stopped; routing gets cheaper instead.
+cost_ceiling_usd_per_task: 3.0
+
+# Target median seconds per model call. Above it, the reasoning effort is lowered one level.
+latency_target_s_per_call: 25
+
+# Thresholds below are starting values, to be set from tuning runs (SPEC Q6).
+step_up:
+  score_threshold: 3      # signal score over the recent window that triggers a step up
+  min_signal_types: 2     # the score must come from at least this many kinds of signal
+step_down:
+  min_clean_calls: 6      # calls in a row with no warning signals before stepping down
+no_switch:
+  cooldown_calls: 4       # calls to wait after any switch before the next one (floors excepted)
+  min_confidence: 0.6     # engine advice below this confidence does not cause a switch
+
+# Summaries written during compaction use this tier, if the summary fits the model.
+direct_tier: mid
+
+# Typical model calls per task, used to judge whether a switch pays back in time.
+expected_calls_per_task: 30
