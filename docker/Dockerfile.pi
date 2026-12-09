@@ -1,0 +1,14 @@
+# Pi coding agent in a container, so it can't touch the host's files or keys.
+# Based on Pi's own guide (docs/containerization.md), pinned to the version we build on.
+FROM node:24-bookworm-slim
+
+ARG PI_VERSION=1.8.0
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends bash ca-certificates git ripgrep \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent@${PI_VERSION}
+
+WORKDIR /workspace
+ENTRYPOINT ["pi"]
