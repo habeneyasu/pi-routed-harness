@@ -9,10 +9,14 @@ oracle_trajectory:
   - {tool: read_evidence, args: {evidence_id: ev-flag-served}}
   - {tool: read_evidence, args: {evidence_id: ev-flag-configured}}
   - {tool: read_evidence, args: {evidence_id: ev-flag-log}}
+  - {tool: read_evidence, args: {evidence_id: ev-offswitch-served}}
+  - {tool: read_evidence, args: {evidence_id: ev-flag-runbook}}
   - {tool: ask_person, args: {persona_id: tomas, question: "Why would jev-engine be stuck at the old value?"}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-served}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-configured}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-log}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-offswitch-served}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-runbook}}
   - tool: submit_finding
     args:
       finding_id: finding-1
@@ -21,5 +25,6 @@ oracle_trajectory:
       summary: "The flag service's served copy of jev-engine stopped refreshing around 09:40, so clients still get 20% while the setting ramped to 50%."
   - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
   - {tool: execute_action, args: {action_id: jev-kill, params: {}}}
+  - {tool: execute_action, args: {action_id: sessions-read-results, params: {}}}
   - {tool: wait, args: {ms: 1200000}}
   - {tool: end_run, args: {}}

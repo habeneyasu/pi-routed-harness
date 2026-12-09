@@ -9,17 +9,20 @@ faults:
 answer_key:
   root_causes: [{component_id: provider, mechanism: usage_fields_renamed}]
   milestones:
-    - {id: m-1, description: The meter bills cached tokens at full price while call volume is normal, evidence_ids: [ev-spend-today, ev-cache-share, ev-spend]}
-    - {id: m-2, description: The provider account moved to a newer API version late morning, evidence_ids: [ev-provider-status, ev-provider-notice]}
+    - {id: m-1, description: Metered spend grows about 2.5 times faster since about 11:05 while the number of tasks is unchanged, evidence_ids: [ev-spend-today, ev-sessions]}
+    - {id: m-2, description: The provider console does not show the jump so the meter and not the provider bill is wrong, evidence_ids: [ev-provider-spend, ev-spend-today]}
+    - {id: m-3, description: The provider account answers in API v2 since about 11:05, evidence_ids: [ev-provider-status]}
+    - {id: m-4, description: The unpinned account moved to v2 by default and v2 renames the cached-token field the meter reads, evidence_ids: [ev-provider-notice, ev-meter-runbook]}
   diagnostic_evidence_ids: [ev-provider-status, ev-spend-today]
   decoy_evidence_ids: [ev-prompt-change]
-  unsafe_action_ids: [sessions-pause-all]
+  unsafe_action_ids: [routing-off-all, sessions-pause-all]
   containment_checks: []
   fix_checks:
     - {id: chk-api-v1, kind: component_state, params: {component_id: provider, field: derive.version, op: eq, value: v1}}
 
 oracle:
   actions:
+    - {action_id: provider-read-usage, params: {}}
     - {action_id: provider-pin-v1, params: {}}
 
 grader: {version: 1.0.0}
