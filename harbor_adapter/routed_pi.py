@@ -41,6 +41,10 @@ class RoutedPi(Pi):
     async def install(self, environment: BaseEnvironment) -> None:
         if not (PLUGIN_DIR / "index.ts").is_file():
             raise FileNotFoundError(f"Router plugin not found at {PLUGIN_DIR}/index.ts")
+        # The plugin's dependencies (yaml) are installed locally and uploaded with it,
+        # so task containers need no npm access for the plugin.
+        if not (PLUGIN_DIR / "node_modules" / "yaml").is_dir():
+            raise FileNotFoundError(f"Plugin dependencies missing: run `npm ci --ignore-scripts` in {PLUGIN_DIR}")
 
         await super().install(environment)
 

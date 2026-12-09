@@ -4,3 +4,4 @@ PROJECT_OVERVIEW.md
 .env
 __pycache__/
 *.pyc
+node_modules/
