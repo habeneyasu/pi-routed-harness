@@ -37,6 +37,18 @@ no_switch:
   cooldown_calls: 4       # calls to wait after any switch before the next one (floors excepted)
   min_confidence: 0.6     # engine advice below this confidence does not cause a switch
 
+# Warning signals read from the run itself (see POLICY.md, "Warning signals").
+signals:
+  window_calls: 8         # the step-up score counts signals from this many recent calls
+  thrash_edits: 3         # the same file edited this many times ...
+  thrash_window_calls: 6  # ... within this many calls counts as thrashing
+  no_progress_calls: 8    # this many calls with no successful edit and no test improvement
+  weights:                # how much each kind of signal adds to the score
+    failed_command: 1
+    failing_tests: 1.5
+    thrashing: 1
+    no_progress: 1
+
 # Summaries written during compaction use this tier, if the summary fits the model.
 direct_tier: mid
 

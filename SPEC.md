@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.2, frozen 2026-12-08, amended 2026-12-09. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.3, frozen 2026-12-08, amended 2026-12-09. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -234,10 +234,10 @@ For prefix `P` tokens:
 
 | Signal | Source |
 |---|---|
-| S1 failed command | `bash` tool result with non-zero exit |
+| S1 failed command | `bash` tool result with non-zero exit, **except normal answers**: exit 1 from search (`grep`, `rg`, `git grep`) and compare (`diff`, `cmp`, `git diff --exit-code`) tools and `test`, and pytest's exit 5 (no tests collected). Test runs count as S2 only |
 | S2 failing tests | Test-runner output parsed for failures, or a failure count that rises |
-| S3 thrashing | The same file region edited at least `s3_edits` times within `s3_window` turns |
-| S4 no progress | At least `s4_turns` turns with no successful edit and no new passing test |
+| S3 thrashing | The same file edited at least `thrash_edits` times within `thrash_window_calls` calls (the file stands in for the region) |
+| S4 no progress | At least `no_progress_calls` calls with no successful edit and no drop in failing tests |
 
 **Step up** one tier when the weighted signal score in the last `window` calls reaches `step_up.threshold`. At least two different signals count toward the score.
 
@@ -257,7 +257,7 @@ For prefix `P` tokens:
 | `no_switch.ceiling` | Ceiling reached, so step-ups are refused (R1) |
 | `no_switch.low_confidence` | Engine confidence is below `no_switch.min_confidence` |
 
-All thresholds (`s3_*`, `s4_turns`, `window`, `threshold`, `min_clean_calls`, `cooldown_calls`, `min_confidence`) are set from **tuning runs only** and documented in `POLICY.md`.
+All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `cooldown_calls`, `min_confidence`) are set from **tuning runs only** and documented in `POLICY.md`.
 
 **Check:** unit tests on recorded tool-result sequences. Every step in a trace carries the signals and the rule id.
 
@@ -453,3 +453,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.0 | 2026-12-08 | Frozen: model pool and cost-ceiling behaviour. Virtual model renamed `router/auto` → `routed-harness/auto` (F2). F1 corrected. I7 rewritten from the F2 observation |
 | 1.1 | 2026-12-08 | `direct_tier` must fit the summary input (`direct.window_fit`), found while writing incident I3 |
 | 1.2 | 2026-12-09 | Q3 resolved (yaml as a plugin dependency). Policy rule ids fixed in `POLICY.md`, adding `engine.advice`, `stay.same_tier`, `no_switch.not_clean` and `direct.tier`; rule `no_switch.min_confidence` renamed `no_switch.low_confidence` and setting `step_down.clean_calls` renamed `min_clean_calls`, so no rule id doubles as a setting. Clarified: mid-task moves *up* come from signals or floors; engine advice to go up fails the payback test, as R3 implies. Effort-only changes are made only by the latency rule |
+| 1.3 | 2026-12-09 | Signals (R6) built: settings in `policy.yaml` under `signals` with weights; S1 excludes normal non-zero answers (lesson of incident I2); S3 uses the file as the region; S4 counts calls without a successful edit or a drop in failing tests |

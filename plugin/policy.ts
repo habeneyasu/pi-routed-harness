@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import type { SwitchEstimate } from "./cost.ts";
+import { SIGNAL_KINDS, type SignalConfig } from "./signals.ts";
 
 export const TIERS = ["cheap", "mid", "strong"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -36,6 +37,7 @@ export interface Policy {
 	step_up: { score_threshold: number; min_signal_types: number };
 	step_down: { min_clean_calls: number };
 	no_switch: { cooldown_calls: number; min_confidence: number };
+	signals: SignalConfig;
 	direct_tier: Tier;
 	expected_calls_per_task: number;
 }
@@ -115,11 +117,19 @@ export function validatePolicy(raw: unknown): Policy {
 		["step_up.min_signal_types", p.step_up?.min_signal_types],
 		["step_down.min_clean_calls", p.step_down?.min_clean_calls],
 		["expected_calls_per_task", p.expected_calls_per_task],
+		["signals.window_calls", p.signals?.window_calls],
+		["signals.thrash_edits", p.signals?.thrash_edits],
+		["signals.thrash_window_calls", p.signals?.thrash_window_calls],
+		["signals.no_progress_calls", p.signals?.no_progress_calls],
 	];
 	for (const [key, value] of positive) if (typeof value !== "number" || value <= 0) fail(`${key} must be a positive number`);
 	if (typeof p.no_switch?.cooldown_calls !== "number" || p.no_switch.cooldown_calls < 0) fail("no_switch.cooldown_calls must be >= 0");
 	const conf = p.no_switch?.min_confidence;
 	if (typeof conf !== "number" || conf < 0 || conf > 1) fail("no_switch.min_confidence must be between 0 and 1");
+	for (const kind of SIGNAL_KINDS) {
+		const w = p.signals?.weights?.[kind];
+		if (typeof w !== "number" || w < 0) fail(`signals.weights.${kind} must be a number >= 0`);
+	}
 	return p;
 }
 
