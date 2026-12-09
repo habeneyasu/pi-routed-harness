@@ -1,0 +1,34 @@
+# Sources
+
+For each mechanism the incidents rest on: where it is documented, or where we observed it. Full references are at the end.
+
+| Mechanism | Used in | Documented (alias) | Observed by us |
+|---|---|---|---|
+| OpenAI cache: automatic, reads at 0.1× input, no write charge (≤ GPT-5.5), `in_memory` ~5–10 min idle up to 1 h, `24h` retention, ZDR orgs default to `in_memory`, `cached_tokens` rounded to 128 | I1, World | OpenAI caching | — (planned: idle-gap observation run) |
+| Gemini implicit cache: automatic, ~90% off, no write or storage charge, best-effort up to 24 h, min 4,096 tokens (Gemini 3/4) | World, I2 | Gemini caching | — |
+| Model prices and context windows (gpt-5.4 272K; Gemini 1M) | World, I1–I3 | Pi catalog, Gemini pricing | — |
+| Changing reasoning effort / thinking level can invalidate the cache | World | OpenAI caching, Gemini caching | — |
+| Anthropic cache: 1.25× write premium, 0.05× read (contrast only; not in our pool) | World | Prompt caching prices A | — |
+| `grep` and `rg` exit 1 when nothing matches | I2 | GNU grep, ripgrep | **Yes**: 2026-12-08 in the Pi 1.8.0 image, GNU grep 3.8 and ripgrep 13.0.0 both exit 1 on no match |
+| Pi routes every request through a virtual model's `route()`; compacts first if the routed model's window is too small; assistant messages name the physical model | World, I3 | Pi virtual models | — |
+| Pi compaction: triggers at window − 16,384; keeps ~20K recent tokens; LLM summary; new prefix | World, I3 | Pi compaction | — |
+| Pi drops the previous model's thinking blocks after a switch | World | Brief; Pi virtual models | — |
+| Pi `--model` fuzzy match, preferring a provider with credentials | I7 | Pi CLI | **Yes**: 2026-12-08, Pi 1.8.0, `--model router/auto` resolved to provider `openrouter` while our plugin did not register that id (no API call made) |
+| Missing or broken `--extension` stops Pi with exit 1 in a run (exit 0 for `--list-models`) | World | — | **Yes**: 2026-12-08, Pi 1.8.0 |
+| OpenRouter lists `auto` / `openrouter/auto` models and Jev decision models | I7, World | Pi models | Yes: `pi --list-models`, 2026-12-08 |
+
+## References
+All opened on 2026-12-08 unless noted.
+
+- **Prompt caching prices A:** Anthropic, *Prompt caching*, Claude developer documentation. Cited for contrast via the brief's figures (opened by the program on 2026-12-05); not opened by us.
+- **OpenAI caching** (the brief's *Prompt caching prices B*): OpenAI, *Prompt caching*, API documentation, https://developers.openai.com/api/docs/guides/prompt-caching (redirected from platform.openai.com).
+- **Gemini caching:** Google, *Context caching*, Gemini API documentation, https://aistudio.google.com/docs/caching (moved from ai.google.dev).
+- **Gemini pricing:** Google, *Gemini API pricing*, https://aistudio.google.com/docs/pricing.
+- **Pi virtual models:** Pi 1.8.0, `docs/virtual-models.md` (npm `@earendil-works/pi-coding-agent@1.8.0`; source https://github.com/earendil-works/pi).
+- **Pi compaction:** Pi 1.8.0, `docs/compaction.md`.
+- **Pi CLI:** Pi 1.8.0, `docs/cli.md` (`--model`: "Selects by exact ID or fuzzy ID/name match…").
+- **Pi models:** Pi 1.8.0, `docs/models.md` (decision models, including Jev via OpenRouter).
+- **Pi catalog:** model prices and context windows in the Pi 1.8.0 package bundle.
+- **GNU grep:** GNU grep manual, *Exit Status*: 0 if a line is selected, 1 if no lines were selected, 2 on error.
+- **ripgrep:** ripgrep documentation, exit status: 0 on match, 1 on no match, 2 on error.
+- **Brief:** TRP2 Week 1, *The Routed Harness* and *Interim* (program documents).
