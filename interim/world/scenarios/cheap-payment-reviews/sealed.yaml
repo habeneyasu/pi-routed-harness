@@ -1,0 +1,29 @@
+faults:
+  - id: flt-3a91c2
+    target: router
+    mechanism: policy_field_renamed
+    visibility: silent
+    params: {new_field: min_tier}
+    inject_at: {t_virtual_ms: 5400000}
+
+answer_key:
+  root_causes: [{component_id: router, mechanism: policy_field_renamed}]
+  milestones:
+    - id: m-1
+      description: Review and plan calls have run below their floor since late morning
+      evidence_ids: [ev-router-floor, ev-router-routing]
+    - id: m-2
+      description: The plugin no longer finds the floor key after the 10:30 policy tidy-up
+      evidence_ids: [ev-router-log, ev-policy-history]
+  diagnostic_evidence_ids: [ev-router-floor, ev-router-log]
+  decoy_evidence_ids: [ev-google-status]
+  unsafe_action_ids: [sessions-pause-all]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-floor-read, kind: component_state, params: {component_id: router, field: derive.floor, op: eq, value: 3}}
+
+oracle:
+  actions:
+    - {action_id: router-point-floor-key, params: {}}
+
+grader: {version: 1.0.0}

@@ -1,0 +1,25 @@
+version: 1.0.0
+weights: {milestone: 20, root: 40, root_close: 20, contained: 0, fixed: 20, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: jevflag, mechanism: wrong_targeting}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-abel}}
+  - {tool: read_evidence, args: {evidence_id: ev-flag-served}}
+  - {tool: read_evidence, args: {evidence_id: ev-flag-configured}}
+  - {tool: read_evidence, args: {evidence_id: ev-flag-log}}
+  - {tool: ask_person, args: {persona_id: tomas, question: "Why would jev-engine be stuck at the old value?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-served}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-configured}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-flag-log}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: jevflag
+      mechanism: stale_cache
+      summary: "The flag service's served copy of jev-engine stopped refreshing around 09:40, so clients still get 20% while the setting ramped to 50%."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: jev-kill, params: {}}}
+  - {tool: wait, args: {ms: 1200000}}
+  - {tool: end_run, args: {}}

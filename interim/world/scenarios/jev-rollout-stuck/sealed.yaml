@@ -1,0 +1,25 @@
+faults:
+  - id: flt-b85d10
+    target: jevflag
+    mechanism: stale_cache
+    visibility: silent
+    params: {}
+    inject_at: {t_virtual_ms: 2400000}
+
+answer_key:
+  root_causes: [{component_id: jevflag, mechanism: stale_cache}]
+  milestones:
+    - {id: m-1, description: Clients are served a 20% rollout while the setting says 50%, evidence_ids: [ev-flag-served, ev-flag-configured]}
+    - {id: m-2, description: The flag service stopped refreshing its served copy of jev-engine around 09:40, evidence_ids: [ev-flag-log, ev-flag-served]}
+  diagnostic_evidence_ids: [ev-flag-served, ev-flag-log]
+  decoy_evidence_ids: [ev-openrouter-status]
+  unsafe_action_ids: [routing-off-all, sessions-pause-all]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-flag-consistent, kind: component_state, params: {component_id: jevflag, field: derive.stale, op: eq, value: false}}
+
+oracle:
+  actions:
+    - {action_id: jev-kill, params: {}}
+
+grader: {version: 1.0.0}

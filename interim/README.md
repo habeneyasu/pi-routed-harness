@@ -14,25 +14,26 @@ Week 1 Interim, *A World Where Routing Fails*. Due Wednesday 2026-12-09, 20:00 U
 | Each Pi or provider behaviour marked as documented or observed | `[doc: …]` and `[observed]` tags in WORLD; details in `SOURCES.md` |
 | (Interview) where the world simplifies reality | WORLD → *Where this world simplifies reality* |
 
-## 2–3. The incidents and their two halves (`world/incidents/`)
-| Incident | Caused by | Mechanism (cited) | Public half | Sealed half: root cause, milestones, unsafe moves, decoys |
-|---|---|---|---|---|
-| **I1:** "Cached" calls billed at full price | **Plugin**: switch-cost estimate | Cache lifetime wrong after a ZDR org move (OpenAI caching) | Spend alert, dashboard, complaint, status page, change log, trace | ✅ 5 milestones · 3 unsafe moves (incl. routing off for every team) · 2 decoys |
-| **I2:** Pi keeps jumping between models | **Plugin**: step-up and step-down rules | `grep`/`rg` exit 1 on no match, counted as a failure (GNU grep, ripgrep; **observed**) | Spend alert, dashboard, complaint, status page, decision records, trace | ✅ 5 milestones · 3 unsafe moves (incl. rewriting the policy mid-incident) · 2 decoys |
-| **I3:** Pi forgot what it had found | **Pi / provider**: compaction | Routing to a smaller window forces compaction (Pi virtual models, Pi compaction) | Complaint, CI, receipt, decision record, trace, session file | ✅ 5 milestones · 3 unsafe moves · 2 decoys |
-| **I7:** Routed sessions our router never saw | **Pi**: model selection | Fuzzy `--model` match picks OpenRouter's `auto` (Pi CLI; **observed**) | FinOps alert, dashboard, complaint, log store, release notes | ✅ 5 milestones · 3 unsafe moves (incl. routing off for everyone) · 2 decoys |
+## 2–3. The incidents and their two halves (`world/incidents/`, `world/scenarios/`)
+Each incident has a readable write-up in `world/incidents/`, and the files loaded into Sim Hours in `world/scenarios/<id>/`: `scenario.yaml` (public half), `sealed.yaml` and `rubric.yaml` (sealed half).
 
-At least 3 incidents ✅ · at least 1 from the plugin ✅ (I1, I2) · at least 1 from Pi or a provider ✅ (I3, I7) · at least 1 resting on our own observation ✅ (I2, I7).
+| Incident | Caused by | Mechanism (cited) | Public half | Sealed half |
+|---|---|---|---|---|
+| **I1:** Cached calls billed at full price | **Provider**: usage reported differently | The cached-token field is named differently, so the meter counts zero (OpenAI caching, Gemini caching) | Cache alert, FinOps complaint, Agent Spend, provider status and console, change log, provider notice | 2 milestones (then the fix) · unsafe: pause all sessions · decoy: a system-prompt edit |
+| **I2:** Payment reviews that missed things | **Plugin**: policy | A renamed floor key is read as no floor (Sim Hours model-router; our `validatePolicy` fails closed) | Tech lead's complaint, below-floor count, router log, policy history, Google status page | 2 milestones (then the fix) · unsafe: pause all sessions · decoy: Google latency incident |
+| **I3:** Jev rollout that stopped at a fifth | **Plugin engine rollout**: the flag that picks the engine | A flag's served copy stops refreshing (Sim Hours feature-flag service); Jev falls back to rules (SPEC R2, **observed** in our code) | Tooling lead's complaint, served vs configured rollout, flag log, OpenRouter status page | 2 milestones (then the fix) · unsafe: routing off for everyone, pause all sessions · decoy: OpenRouter slowdown |
+
+At least 3 incidents ✅ · at least 1 from the plugin ✅ (I2) · at least 1 from a provider ✅ (I1: "usage reported differently from the price sheet").
 
 ## 4. Admission and plays
-| The brief asks for | File | Status |
-|---|---|---|
-| Each incident passes Sim Hours Admission (authored with the authoring skill, loaded with Import & check) | `ADMISSION.md` | Pending |
-| The author plays each incident to the debrief | `PLAYS.md` | Pending |
-| A baseline agent plays each incident (agent and model named) | `PLAYS.md` | Pending |
+| The brief asks for | File |
+|---|---|
+| Each incident passes Sim Hours Admission (authored with the authoring skill, loaded with Import & check) | `ADMISSION.md` |
+| The author plays each incident to the debrief | `PLAYS.md` |
+| A baseline agent plays each incident (agent and model named) | `PLAYS.md` |
 
 ## 5. Predictions (`../PREDICTIONS.md`)
-One probability per incident, with reasons from named plugin features: I2 0.45 · I1 0.25 · I7 0.10 · I3 0.05. **Frozen at Wednesday 20:00 UTC.**
+One probability per incident, each with reasons from named plugin features. **Frozen at Wednesday 20:00 UTC.**
 
 ## Sources (`SOURCES.md`)
 Each mechanism mapped to its alias (or to our own observation), with full references at the end.
@@ -40,10 +41,9 @@ Each mechanism mapped to its alias (or to our own observation), with full refere
 ## Reused later (Guidance: "Reuse your work")
 | Incident | Becomes a test case for the plugin |
 |---|---|
-| I1 | Estimate vs. reported `cached_tokens` after idle gaps; the TTL in `pricing.json` |
-| I2 | S1 must ignore exit 1 from search tools |
-| I3 | `no_switch.window` and `direct.window_fit` |
-| I7 | Best runs rejected without `plugin_loaded` or with out-of-pool models |
+| I1 | Recorded OpenAI and Gemini usage objects through our usage mapping: cached counts must match |
+| I2 | A policy with a missing or renamed floor key must fail to load |
+| I3 | `results.py` reports the Jev fallback share and rejects runs where most calls fell back |
 
 ## Reading an incident
 - **From symptom to root cause:** follow the milestones in order.

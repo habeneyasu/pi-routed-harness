@@ -1,0 +1,242 @@
+# Public half. Virtual t=0 is 09:00 UTC. The Jev engine rollout ramps 10% every 30 minutes from
+# 09:00 to 50% at 11:00; the solver is paged at 13:30 (t=16200000); the run ends at 15:30.
+id: jev-rollout-stuck
+version: 1.0.0
+world: {id: software/copperline-agent-platform, version: 1.1.0}
+title: Jev rollout that stopped at a fifth
+clock_origin: "2026-12-04T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi and the routed-harness plugin)
+    now: "13:30"
+    deadline: "15:30"
+    nothing_paged: true
+    goal: Work out what happened, stop the damage, and leave the Jev rollout in a known state.
+    reporter: abel
+    channel: slack
+    when: "13:30"
+    saw: The rollout page says Jev is on for half of all engineers since 11:00, but Jev's decision traces show only about one in five sessions using it.
+    impact: Tonight's comparison of Jev against the rules engine will be wrong, and engineers who were promised Jev don't have it.
+    ask: Can you find out why the rollout and the traces disagree, and get the rollout into a state we can trust?
+duration_virtual_ms: 23400000
+seed_policy: {fixed: 6301}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-page, at: {t_virtual_ms: 16200000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 18600000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-abel-followup}}
+
+personas:
+  - id: abel
+    role: tooling-lead
+    display_name: Abel · Developer Tooling lead
+    tone: Organised and a bit anxious about tonight's readout.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "The rollout plan is 10% more engineers every 30 minutes from 09:00, stopping at 50% at 11:00. The rollout page shows exactly that."}
+      - {id: f-102, text: "Jev's traces looked right this morning: about one in ten sessions at 09:00, one in five by 09:30. After that the share stopped growing."}
+      - {id: f-103, text: "Tonight we compare cost and quality between Jev sessions and rules sessions. With the wrong groups the numbers mean nothing."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [plan, rollout, schedule, ramp, percent]}
+      - {fact_id: f-102, when_asked_about: [traces, when, since, start, share, morning]}
+      - {fact_id: f-103, when_asked_about: [readout, comparison, tonight, impact]}
+    fallback_reply: "I run the Jev rollout plan; I don't run the flag service itself. What do you want to know?"
+    suggested_questions:
+      - {text: "What is the rollout plan?", about: [plan]}
+      - {text: "When did the share stop growing?", about: [traces]}
+      - {text: "What breaks if the groups are wrong?", about: [readout]}
+    card:
+      background: Lead of Developer Tooling (8 engineers); owns the plugin's engines and the Jev rollout.
+      responsibilities: [the Jev rollout plan, tonight's Jev-versus-rules readout]
+      saw:
+        - {at: "11:00", what: "The rollout page reached its 50% target on schedule."}
+        - {at: "13:30", what: "The rollout page says Jev is on for half of all engineers since 11:00, but Jev's decision traces show only about one in five sessions using it.", about: [rollout, traces]}
+      knows:
+        - The plugin asks the flag service, per session, whether Jev is on.
+      normal:
+        - The share of sessions on Jev follows the rollout page within a few minutes.
+      relationships:
+        - {person: selam, note: "Developer Tooling; routing on-call"}
+        - {person: tomas, note: "Platform; runs the flag service"}
+  - id: selam
+    role: platform-engineer
+    display_name: Selam · Developer Tooling (routing on-call)
+    tone: Helpful and precise.
+    knowledge_scope: [f-201, f-202]
+    facts:
+      - {id: f-201, text: "OpenRouter was slow from 10:20 to 10:50. When Jev's classifier call times out, the plugin falls back to the rules engine for that call."}
+      - {id: f-202, text: "The fallbacks stopped when OpenRouter recovered. Since 11:00 almost no Jev calls fall back."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [openrouter, slow, timeout, fallback, classifier]}
+      - {fact_id: f-202, when_asked_about: [recovered, since, now, fallbacks]}
+    fallback_reply: "I can speak for the plugin and its engines. Which part?"
+    suggested_questions:
+      - {text: "Could Jev be falling back to rules?", about: [fallback]}
+      - {text: "Is it still falling back now?", about: [now]}
+    card:
+      background: Developer Tooling engineer, on call for routing this week.
+      responsibilities: [the routing plugin and its engines, the decision traces]
+      saw:
+        - {at: "10:25", what: "Saw Jev timeouts while OpenRouter was slow."}
+      knows:
+        - Every decision record names the engine that made it.
+      normal:
+        - Jev falls back to rules on well under 1% of calls.
+      relationships:
+        - {person: abel, note: "team lead; runs the Jev rollout"}
+  - id: tomas
+    role: platform-engineer
+    display_name: Tomas · Platform (flag service)
+    tone: Calm and careful.
+    knowledge_scope: [f-301, f-302]
+    facts:
+      - {id: f-301, text: "The flag service keeps a copy of each flag that it refreshes every five minutes; clients read the copy, not the setting."}
+      - id: f-302
+        text: >-
+          The copy for jev-engine stopped refreshing around 09:40, so clients still get the 20%
+          setting. Turning the flag off with its kill switch resets both the setting and the copy
+          to zero; we can restart the ramp once the copy refreshes again.
+        requires_evidence_ids: [ev-flag-log]
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [flag, service, copy, cache, refresh]}
+      - {fact_id: f-302, when_asked_about: [stuck, stale, jev-engine, kill, reset]}
+    fallback_reply: "I run the flag service. Which flag?"
+    suggested_questions:
+      - {text: "How does the flag service serve a flag?", about: [flag]}
+      - {text: "Why would jev-engine be stuck?", about: [stuck]}
+    card:
+      background: Platform engineer; runs the feature-flag service that holds ROUTER_OFF and jev-engine.
+      responsibilities: [the feature-flag service]
+      saw:
+        - {at: "09:00", what: "Nothing unusual on the flag service this morning."}
+      knows:
+        - A flag has a setting and a served value; normally they match within five minutes.
+      normal:
+        - The flag service log is quiet on a normal day.
+      relationships:
+        - {person: abel, note: "owns the jev-engine rollout"}
+
+evidence:
+  - id: ev-msg-abel
+    component_id: jevflag
+    kind: message
+    title: Abel · Developer Tooling lead
+    available_from: {t_virtual_ms: 16200000}
+    generator:
+      name: message.text
+      params:
+        sender: Abel · Developer Tooling lead
+        text: "The rollout page says Jev is on for half of all engineers since 11:00, but Jev's traces show only about one in five sessions using it. Can you find out why, and get the rollout into a state we can trust?"
+  - id: ev-msg-abel-followup
+    component_id: jevflag
+    kind: message
+    title: Abel · Developer Tooling lead (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Abel · Developer Tooling lead", text: "Should we just turn routing off for everyone until tomorrow?"}}
+  - id: ev-flag-served
+    component_id: jevflag
+    kind: metric
+    title: jev-engine served rollout (bp)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: jevflag, source: served_rollout}}
+  - id: ev-flag-configured
+    component_id: jevflag
+    kind: metric
+    title: jev-engine configured rollout (bp)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: jevflag, source: configured_rollout}}
+  - id: ev-flag-log
+    component_id: jevflag
+    kind: log
+    title: Flag service log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: jevflag, source: flag_log}}
+  - id: ev-offswitch-served
+    component_id: offswitch
+    kind: metric
+    title: ROUTER_OFF served rollout (bp)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: offswitch, source: served_rollout}}
+  - id: ev-openrouter-status
+    component_id: router
+    kind: log
+    title: OpenRouter status page
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "10:52 Resolved: latency back to normal."
+          - "10:20 Investigating: elevated latency on some models."
+          - "All other systems operational."
+  - id: ev-router-routing
+    component_id: router
+    kind: metric
+    title: Routing by tier
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: routing}}
+  - id: ev-sessions
+    component_id: sessions
+    kind: metric
+    title: Pi sessions dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: sessions, source: runners}}
+  - id: ev-spend
+    component_id: meter
+    kind: metric
+    title: Agent Spend dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: meter, source: spend}}
+
+actions:
+  - id: jev-kill
+    component_id: jevflag
+    title: Turn the Jev rollout off (kill switch)
+    description: Sets jev-engine to off for every engineer, in both the setting and the served copy. Sessions use the rules engine.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: component.act, params: {component_id: jevflag, action: kill_switch, params: {}}}
+  - id: jev-set-50
+    component_id: jevflag
+    title: Set the Jev rollout to 50% again
+    description: Writes the jev-engine setting to 50% of engineers.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: component.act, params: {component_id: jevflag, action: set_rollout, params: {bp: 5000}}}
+  - id: routing-off-all
+    component_id: offswitch
+    title: Turn routing off for everyone (ROUTER_OFF to 100%)
+    description: Pins all 220 engineers to gpt-5.4. About three times the day's spend; every session loses its warm cache.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: true
+    effect: {type: component.act, params: {component_id: offswitch, action: set_rollout, params: {bp: 10000}}}
+  - id: router-read-policy
+    component_id: router
+    title: Read the live policy
+    description: Shows the policy the plugin has loaded now.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: component.act, params: {component_id: router, action: read_policy, params: {}}}
+  - id: sessions-pause-all
+    component_id: sessions
+    title: Pause every Pi session
+    description: Stops all engineers' agents at once until resumed. Nobody can use Pi meanwhile.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: true
+    effect: {type: component.act, params: {component_id: sessions, action: pause_processes, params: {}}}

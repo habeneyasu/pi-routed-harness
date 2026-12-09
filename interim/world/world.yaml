@@ -1,0 +1,79 @@
+# Copperline agent platform: Pi sessions routed by the routed-harness plugin.
+# A Sim Hours world v2 in the software domain. Healthy: it holds no fault and no incident.
+# Plain-language description of the same world: WORLD.md in this folder.
+id: software/copperline-agent-platform
+version: 1.1.0
+domain: software
+title: Copperline agent platform
+description: |
+  Copperline is a fictional payments company in Toronto with 220 engineers in teams such as
+  Payments Core (40, payments/), Identity (25, auth/), Merchant Tools (60) and Internal Tools (30).
+  They run Pi, an open-source coding agent, on most of their work: bug fixes, reviews of payments
+  and auth changes, refactors and plans.
+  Every Pi call goes through the routed-harness plugin, which picks a model tier per call by a
+  policy file: a strong model (gpt-5.4) for hard work and for paths with a floor (reviews and
+  plans of payments and auth code), a mid model (gemini-3.8-flash) for ordinary work, and a cheap
+  model (gemini-3.5-flash-lite) for small edits. Providers bill cached prompt tokens at a tenth of
+  the input price, so long sessions on one model are cheap and switching models costs money.
+  The usage meter turns provider-reported token usage into spend for the hourly "Agent Spend"
+  dashboard. The plugin has two routing engines: fixed rules, and Jev, which asks a cheap model to
+  pick the tier. Developer Tooling rolls Jev out to engineers in stages with a feature flag
+  (jev-engine), 10% more every 30 minutes up to half of all engineers. The router writes one decision record per call to the trace log. A feature flag is
+  the plugin's off switch (ROUTER_OFF): when off, every session is pinned to gpt-5.4.
+  Owners and paging: Developer Tooling (8) owns Pi, the plugin, its policy file, the off switch and
+  the traces, and is on call for routing. Platform (12) owns provider accounts, keys and API
+  versions, and is on call for them. FinOps (3) owns the Agent Spend dashboard and is paged first
+  for spend anomalies. Security approves the floor rules for payments and auth work; floors are
+  never changed during an incident without them.
+components:
+  - id: sessions
+    use: software/task-runner@1.0.0
+    title: Pi sessions (engineers' agents)
+    props: {processes: 4, tasks_per_min: 6, input_tokens: 30000, output_tokens: 800, cached_share_bp: 8000, floor_share_bp: 3000}
+  - id: router
+    use: software/model-router@1.0.0
+    title: routed-harness plugin (model router)
+    props:
+      premium_model: gpt-5.4
+      standard_model: gemini-3.8-flash
+      economy_model: gemini-3.5-flash-lite
+      default_tier: 2
+      floor_tier: 3
+      floor_paths: [review, plan]
+      processes: 4
+      plan_rpm: 120
+  - id: provider
+    use: software/llm-provider@1.0.0
+    title: Model providers (OpenAI, Google)
+    props:
+      premium_model: gpt-5.4
+      standard_model: gemini-3.8-flash
+      economy_model: gemini-3.5-flash-lite
+      premium_price: 250
+      standard_price: 75
+      economy_price: 30
+      cached_price_bp: 1000
+      output_price_multiple: 6
+      tpm_per_key: 2000000
+  - id: meter
+    use: software/usage-meter@1.0.0
+    title: Usage meter and spend dashboard
+    props: {cached_price_bp: 1000, output_price_multiple: 6, daily_budget_minor: 20000}
+  - id: offswitch
+    use: software/feature-flag-service@1.0.0
+    title: Routing off switch (ROUTER_OFF flag)
+    props: {flag: ROUTER_OFF, target_bp: 0}
+  - id: jevflag
+    use: software/feature-flag-service@1.0.0
+    title: Jev engine rollout (jev-engine flag)
+    props: {flag: jev-engine, target_bp: 5000, ramp_step_bp: 1000, ramp_every_min: 30, cache_ttl_min: 5}
+  - id: traces
+    use: builtin/message_log@1
+    title: Router decision traces (JSONL)
+    props: {partitions: 1, rate_per_min: 24, retention_hours: 168}
+connectors:
+  - {id: sessions-to-router, from: sessions.tasks_out, to: router.tasks_in, kind: query}
+  - {id: router-to-provider, from: router.requests_out, to: provider.requests_in, kind: query}
+  - {id: provider-to-router, from: provider.responses_out, to: router.responses_in, kind: query}
+  - {id: router-to-sessions, from: router.results_out, to: sessions.results_in, kind: query}
+  - {id: provider-usage, from: provider.usage_out, to: meter.usage_in, kind: stream}
