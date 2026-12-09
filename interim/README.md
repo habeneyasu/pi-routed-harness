@@ -32,7 +32,7 @@ At least 3 incidents ✅ · at least 1 from the plugin ✅ (I1, I2) · at least 
 | A baseline agent plays each incident (agent and model named) | `PLAYS.md` | Pending |
 
 ## 5. Predictions (`../PREDICTIONS.md`)
-One probability per incident, with reasons from named plugin features: I2 0.55 · I1 0.25 · I7 0.10 · I3 0.05. **Frozen at Wednesday 20:00 UTC.**
+One probability per incident, with reasons from named plugin features: I2 0.45 · I1 0.25 · I7 0.10 · I3 0.05. **Frozen at Wednesday 20:00 UTC.**
 
 ## Sources (`SOURCES.md`)
 Each mechanism mapped to its alias (or to our own observation), with full references at the end.

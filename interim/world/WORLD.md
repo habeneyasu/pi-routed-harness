@@ -13,14 +13,14 @@ Copperline is a payments company in Toronto with 220 engineers. Most work is don
 | Merchant Tools (60) | `merchant/`, `src/fees/` (dashboards, APIs) | Features, refactors, test fixes |
 | Internal Tools (30) | scripts, CI, dev containers | Small scripts, config changes |
 | Developer Tooling (8) | The Pi image and the **routing plugin** | Owns `pi-routed-harness`; on-call for routing |
-| Platform (12) | Provider accounts, API keys, OpenRouter, dev-container settings | Owns `settings.json` in the dev-container image |
+| Platform (12) | Provider accounts, API keys, OpenRouter, dev-container settings | Owns the dev-container image and its launch script `pi-dev` |
 | FinOps (3) | The cost dashboard and budget alerts | Weekly spend review |
 | Security (6) | Approves floor rules for `payments/` and `auth/` | Policy reviews |
 
 ## Pi
 - Pi `@earendil-works/pi-coding-agent` **1.8.0**, run inside each engineer's dev container. [doc: Pi extensions]
 - The plugin loads with `--extension /opt/pi-routed-harness/plugin`. If that path is missing or broken, Pi stops with exit 1. [observed]
-- The model is chosen with `--model` or `defaultModel` in `settings.json`. Pi matches model names **fuzzily** and prefers a provider with credentials. [doc: Pi CLI] [observed: `router/auto` matched OpenRouter's `auto` when not registered]
+- Engineers start Pi with the dev-container launch script `pi-dev`, which runs `pi --extension … --model <routed model>`. The `--model` flag matches names **fuzzily** and prefers a provider with credentials. [doc: Pi CLI] [observed: `router/auto` matched OpenRouter's `auto` when not registered]
 - **Compaction:**
   - It runs when the context exceeds the model's window minus 16,384 tokens.
   - An LLM call summarises older messages, and the newest ~20K tokens are kept.
