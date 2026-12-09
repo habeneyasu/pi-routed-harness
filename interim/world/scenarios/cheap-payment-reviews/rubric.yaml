@@ -8,11 +8,11 @@ oracle_trajectory:
   - {tool: read_evidence, args: {evidence_id: ev-msg-dawit}}
   - {tool: read_evidence, args: {evidence_id: ev-router-floor}}
   - {tool: read_evidence, args: {evidence_id: ev-router-routing}}
-  - {tool: read_evidence, args: {evidence_id: ev-router-log}}
+  - {tool: read_evidence, args: {evidence_id: ev-floor-rule}}
   - {tool: read_evidence, args: {evidence_id: ev-policy-history}}
-  - {tool: ask_person, args: {persona_id: selam, question: "What does that router log warning about the config key mean?"}}
+  - {tool: ask_person, args: {persona_id: selam, question: "Which policy key does the plugin read the floor from?"}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-router-floor}}
-  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-router-log}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-router-routing}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-policy-history}}
   - tool: submit_finding
     args:
@@ -21,6 +21,7 @@ oracle_trajectory:
       mechanism: policy_field_renamed
       summary: "Since the 10:30 policy tidy-up renamed the floor key, the plugin finds no floor and runs payments and auth reviews on the normal tier."
   - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
-  - {tool: execute_action, args: {action_id: router-point-floor-key, params: {}}}
+  - {tool: execute_action, args: {action_id: router-read-policy, params: {}}}
+  - {tool: execute_action, args: {action_id: router-key-min-tier, params: {}}}
   - {tool: wait, args: {ms: 1200000}}
   - {tool: end_run, args: {}}

@@ -7,20 +7,25 @@ oracle_trajectory:
   - {tool: view, args: {}}
   - {tool: read_evidence, args: {evidence_id: ev-msg-hana}}
   - {tool: read_evidence, args: {evidence_id: ev-spend-today}}
-  - {tool: read_evidence, args: {evidence_id: ev-cache-share}}
+  - {tool: read_evidence, args: {evidence_id: ev-sessions}}
+  - {tool: read_evidence, args: {evidence_id: ev-provider-spend}}
   - {tool: read_evidence, args: {evidence_id: ev-provider-status}}
   - {tool: read_evidence, args: {evidence_id: ev-provider-notice}}
+  - {tool: read_evidence, args: {evidence_id: ev-meter-runbook}}
   - {tool: ask_person, args: {persona_id: tomas, question: "What API version is the provider account on, and does it change the usage fields?"}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-spend-today}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-provider-status}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-provider-spend}}
   - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-provider-notice}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-meter-runbook}}
   - tool: submit_finding
     args:
       finding_id: finding-1
       component_id: provider
       mechanism: usage_fields_renamed
-      summary: "The provider account moved to API v2 late morning; v2 names cached tokens differently, so the meter finds none and bills every token at full price."
+      summary: "Since about 11:05 the unpinned provider account answers in API v2, which renames cached_tokens to cache_read_tokens; the meter finds no cached tokens and prices every input token in full, while the provider's own bill is unchanged."
   - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: provider-read-usage, params: {}}}
   - {tool: execute_action, args: {action_id: provider-pin-v1, params: {}}}
   - {tool: wait, args: {ms: 1200000}}
   - {tool: end_run, args: {}}

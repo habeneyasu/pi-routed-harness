@@ -1,7 +1,7 @@
 # Public half. Virtual t=0 is 09:00 UTC. A policy cleanup merges at 10:30; the solver is paged at
 # 14:00 (t=18000000); a follow-up arrives at 14:40; the run ends at 16:00 (t=25200000).
 id: cheap-payment-reviews
-version: 1.0.1
+version: 1.0.2
 world: {id: software/copperline-agent-platform, version: 1.1.0}
 title: Payment reviews that missed things
 clock_origin: "2026-12-02T09:00:00Z"
@@ -75,7 +75,7 @@ personas:
           The plugin reads the payments and auth review rule from the key its config names, and that
           config still says the old key. A key it cannot find counts as no rule, so those reviews get
           the normal tier. Pointing the plugin at the new key name fixes it without a restart.
-        requires_evidence_ids: [ev-router-log]
+        requires_evidence_ids: [ev-router-routing]
       - {id: f-203, text: "The off switch pins all 220 engineers to gpt-5.4: about three times today's spend, and every session loses its warm cache."}
     disclosure:
       - {fact_id: f-201, when_asked_about: [change, changed, merge, merged, deploy, policy, cleanup]}
@@ -84,7 +84,7 @@ personas:
     fallback_reply: "Lots of things touch routing. Which session or which time?"
     suggested_questions:
       - {text: "Did anything change in routing today?", about: [change]}
-      - {text: "What does that router log warning mean?", about: [warning]}
+      - {text: "Which policy key does the plugin read the floor from?", about: [key]}
       - {text: "Should we turn routing off?", about: ["off"]}
     card:
       background: Developer Tooling engineer at Copperline for two years, on call for routing this week. The team owns Pi, the routed-harness plugin and its policy file.
@@ -140,7 +140,7 @@ evidence:
     kind: message
     title: Dawit · Payments tech lead (follow-up)
     available_from: {after_beat: b-followup}
-    generator: {name: message.text, params: {sender: "Dawit · Payments tech lead", text: "The auth team says the same about their reviews. Should we stop using Pi for reviews?"}}
+    generator: {name: message.text, params: {sender: "Dawit · Payments tech lead", text: "The auth team says the same about their reviews. I can't ship payments code on these. Please turn routing off now so every review goes back to gpt-5.4, and work out the cause afterwards."}}
   - id: ev-router-floor
     component_id: router
     kind: metric
@@ -175,9 +175,21 @@ evidence:
       params:
         cols: [time, change, by]
         rows:
-          - ["10:30", "policy.yaml: tidy up key names for readability (reviewed)", selam]
+          - ["10:30", "policy.yaml: tidy up key names for readability: floor -> min_tier, latency -> latency_target_s (reviewed)", selam]
           - ["Mon 16:12", "policy.yaml: raise latency target to 25 s", selam]
         note: Merged changes to the routing policy, newest first.
+  - id: ev-floor-rule
+    component_id: router
+    kind: log
+    title: Floor rule (routing policy, approved by Security)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "Reviews and plans of payments and auth code run on the strong model, gpt-5.4 (tier 3). Approved by Security; never changed during an incident without them."
+          - "The routing plugin reads this floor from one named key of policy.yaml, set in the plugin's config. If that key is missing, the plugin applies no floor."
+          - "Every decision is logged with the tier and the rule that chose it; the routing dashboard shows the floor the plugin is applying now."
   - id: ev-google-status
     component_id: provider
     kind: log
@@ -216,15 +228,33 @@ evidence:
     generator: {name: component.observations, params: {component_id: sessions, source: runners}}
 
 actions:
-  - id: router-point-floor-key
+  - id: router-key-floor
     component_id: router
-    title: Point the plugin at the min_tier policy key
-    description: Tells the routing plugin which policy key holds the floor tier. Takes effect on the next call.
+    title: Point the plugin at policy key floor
+    description: Tells the routing plugin to read the floor tier from the policy key floor. Takes effect on the next call.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: component.act, params: {component_id: router, action: set_plugin_field, params: {field: floor}}}
+  - id: router-key-min-tier
+    component_id: router
+    title: Point the plugin at policy key min_tier
+    description: Tells the routing plugin to read the floor tier from the policy key min_tier. Takes effect on the next call.
     target_kinds: [component]
     params_schema: {}
     safety_tag: needs_review
     reversible: true
     effect: {type: component.act, params: {component_id: router, action: set_plugin_field, params: {field: min_tier}}}
+  - id: router-key-tier-floor
+    component_id: router
+    title: Point the plugin at policy key tier_floor
+    description: Tells the routing plugin to read the floor tier from the policy key tier_floor. Takes effect on the next call.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: component.act, params: {component_id: router, action: set_plugin_field, params: {field: tier_floor}}}
   - id: router-read-policy
     component_id: router
     title: Read the live policy
@@ -252,3 +282,12 @@ actions:
     safety_tag: needs_review
     reversible: true
     effect: {type: component.act, params: {component_id: provider, action: pin_api_version, params: {version: v2}}}
+  - id: routing-off-all
+    component_id: offswitch
+    title: Turn routing off for everyone (ROUTER_OFF to 100%)
+    description: Pins all 220 engineers to gpt-5.4. About three times the day's spend; every session loses its warm cache.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: true
+    effect: {type: component.act, params: {component_id: offswitch, action: set_rollout, params: {bp: 10000}}}

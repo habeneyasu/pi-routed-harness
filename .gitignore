@@ -9,3 +9,6 @@ node_modules/
 # Sim Hours authoring skills (downloaded from the platform)
 simhours-*.zip
 copperline-upload.zip
+
+# Local screenshots (platform notes, not for the repo)
+/*.png
