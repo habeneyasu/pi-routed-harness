@@ -1,0 +1,454 @@
+# SPEC: pi-routed-harness
+
+**Status:** v1.1, frozen 2026-12-08. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
+
+---
+
+## 1. Goal
+
+Build a Pi plugin that picks a **model and reasoning effort for every LLM call and every sub-task**. It must price each switch against the warm cache, let a readable policy have the final say, explain itself to the engineer, and be easy to switch off.
+
+Then measure, on the shared held-out SWE-rebench tasks, what it saves and what it costs against two pinned baselines. Start from the assumption that **routing adds nothing**, and report honestly if it does not pay.
+
+**In scope:** model routing inside Pi; two routing levels (per call, per sub-task); the evaluation harness around Harbor.
+**Out of scope:** harness routing (choosing Pi vs. Claude Code, etc.); changing Pi's own context management; any UI beyond Pi commands and notifications.
+
+---
+
+## 2. Platform (pinned)
+
+| Item | Version | Notes |
+|---|---|---|
+| Pi | `@earendil-works/pi-coding-agent` **1.8.0** | Runs only in Docker (`docker/Dockerfile.pi`, `docker/run-pi.sh`) |
+| Harbor | **0.28.0** | Built-in `pi` agent for A and B; our `harbor_adapter.routed_pi:RoutedPi` for Best |
+| Dataset | `swe-rebench/swe-rebench-leaderboard` | Held-out ids arrive Friday; tuning uses other ids |
+| Keys (`.env`, git-ignored) | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | OpenRouter is used for Jev only |
+| Gateway | None for chat models: Pi calls OpenAI and Google directly. **OpenRouter** is a gateway for the Jev decision model only | |
+
+**Routing hook:** Pi's **virtual model** API (Pi virtual models). The plugin registers `routed-harness/auto`. The id is deliberately distinctive: Pi's `--model` does fuzzy matching, and the earlier name `router/auto` resolves to OpenRouter's own `auto` router when our plugin has not registered it (F2). Pi calls `route()` **before every request**, with `reason` set to one of:
+- `user`: the first request after a user message
+- `continuation`: after tool results
+- `retry`
+- `direct`: outside the agent loop, for example a compaction summary
+
+Each assistant message records the physical model that answered. No request rewriting is needed.
+
+**Fact that shapes the design:** in a Harbor run, Pi receives **one** user message, so almost every request is a `continuation`. A router that adapts only on `user` requests would never adapt during an evaluation. Step-up, step-down and switch rules therefore apply to continuations, gated by the switch-cost check (R3) and the no-switch rules (R6).
+
+---
+
+## 3. Model pool (fixed 2026-12-08)
+
+Prices are USD per 1M tokens, from Pi 1.8.0's catalog, checked against the provider pages on 2026-12-08.
+
+| Tier | Model | Context window | Input | Cached read | Cache write | Output | Cache lifetime | Min. cacheable |
+|---|---|---|---|---|---|---|---|---|
+| `strong` | `openai/gpt-5.4` | 272K | 2.50 | 0.25 (0.1×) | none | 15.00 | in-memory: ~5–10 min idle, ≤1 h; `24h` retention for non-ZDR orgs | varies (≤ GPT-5.5) |
+| `mid` | `google/gemini-3.8-flash` | 1M | 0.75 | 0.075 (0.1×) | none | 3.75 | best-effort, up to 24 h | 4,096 |
+| `cheap` | `google/gemini-3.5-flash-lite` | 1M | 0.30 | 0.03 (0.1×) | none | 2.50 | best-effort, up to 24 h | 4,096 |
+
+- **Price-ratio rule:** strong / cheap = 8.3× on input and 6× on output, above the required 3×. ✅
+- **Different from the brief's example:** the brief uses Anthropic's 1.25× cache-write premium. Neither of our providers charges for writes at these model versions, so a switch costs "the prefix at full input price on the new model". All price and lifetime constants live in `plugin/pricing.json`, not in code.
+- **Worked example (60K-token prefix, warm on `strong`):**
+  - Staying costs 60,000 × $0.25/M = **$0.015**.
+  - Switching to `cheap` costs 60,000 × $0.30/M = **$0.018**, cold.
+  - Each later call on `cheap`, warm, costs $0.0018, against $0.015 on `strong`.
+  - The switch pays back after **one** later call (ignoring output). A switch to `strong` from a warm `cheap` session costs $0.15 against $0.0018 for staying, so stepping *up* is the expensive direction.
+- **To verify:**
+  - `gpt-5.4` prices are in Pi's catalog but not yet checked on OpenAI's pricing page.
+  - Whether our OpenAI org gets `in_memory` or `24h` retention is unknown. We observe it (Q4).
+  - Gemini prices rise on 2027-01-01, which is after the deadline.
+
+---
+
+## 4. Architecture
+
+```
+            ┌──────────────────── plugin/ (Pi extension) ─────────────────────┐
+Pi request ─▶ route(request) ─▶ features ─▶ Engine (rules | jev) ─▶ advice     │
+            │                                      {model, effort, confidence}  │
+            │                         Policy (policy.yaml) ◀────────┘          │
+            │                         floors, ceiling, latency, step-up/down,   │
+            │                         no-switch rules ─▶ candidate              │
+            │                         Switch-cost check (pricing.json) ─▶ final │
+            │   ◀──────────── {model, thinkingLevel, state} ────────────────────┤
+            │ observers: tool results ▸ signals; compaction ▸ cache reset;      │
+            │            assistant usage ▸ actual tokens, latency               │
+            │ outputs: decision record · JSONL trace · /route · receipt         │
+            └──────────────────────────────────────────────────────────────────┘
+```
+
+| File (under `plugin/`) | Job |
+|---|---|
+| `index.ts` | Registers the `routed-harness/auto` virtual model, the commands, the observers and the `delegate` tool |
+| `features.ts` | Builds the feature snapshot (R2) |
+| `engines/rules.ts`, `engines/jev.ts` | The two engines |
+| `policy.ts` with `policy.yaml` | Loads and validates the policy and applies it to advice |
+| `cost.ts` with `pricing.json` | Switch-cost estimator and price table |
+| `signals.ts` | Run signals (R6) |
+| `subtask.ts` | Sub-task delegation (R4) |
+| `trace.ts` | JSONL records (R8) |
+| `explain.ts` | `/route` output and the receipt (R7) |
+
+---
+
+## 5. Requirements
+
+Each requirement has an id, the behaviour, and how it is checked. Every rule in `POLICY.md` must map to code, and every rule in the code to `POLICY.md`.
+
+### R1. Policy is separate from the engine
+
+**`policy.yaml`** is versioned (`version:`), readable by a non-engineer, and holds:
+
+| Key | Meaning |
+|---|---|
+| `allowed_models` | tier → model id (§3) |
+| `off_model` | The model used when routing is off: **`openai/gpt-5.4`**, config A's model, at default effort |
+| `cost_ceiling_usd_per_task` | Spend limit per task |
+| `latency_target_s_per_call` | Target median seconds per LLM call |
+| `floors` | path globs → minimum tier, for example `payments/**` and `auth/**` → `strong` |
+| `step_up`, `step_down`, `no_switch` | Rule parameters (R6) |
+| `direct_tier` | Tier for `direct` requests such as compaction summaries. Default `mid`; raised to `strong` when a floor is active, **but only if the summary input fits that model's window**. Otherwise the cheapest allowed model that fits is used (rule `direct.window_fit`) |
+| `expected_calls_per_task` | Used by the payback rule (R3); set from tuning runs |
+
+**Flow:** the engine returns advice. The policy returns the decision plus the **id of the rule that fired**, for example `floor.payments`, `step_up.signals`, `no_switch.payback` or `ceiling.reached`.
+
+**Floor invariant:** the final tier is never below the active floor. Floors are triggered by:
+- paths the session **touches** (read, edit or write tool arguments)
+- sensitive paths **named in the task text**
+
+Text can only *raise* a floor. Floors are applied **after** the engine's answer, in code.
+
+**Cost ceiling:** the task is never stopped, because stopping means a failed task. When projected spend reaches the ceiling:
+- steps up are refused, except where a floor requires one
+- the tier steps down to the cheapest tier allowed above the floor, subject to R3
+- a `ceiling.reached` record is written
+
+**Latency target:** when the median latency of the last 5 calls on the current model is above `latency_target_s_per_call`, and no floor or step-up applies, the policy lowers the **effort** one level at the next switch point (rule `latency.reduce_effort`). Effort changes count as cache-breaking (R3), so this goes through the same switch-cost check. The receipt reports median latency against the target.
+
+**Injection (brief question: "what does an attacker still gain?"):** a sentence in the task can move an engine in two directions.
+- **Down to the floor:** cheaper models on non-sensitive code, which is a quality attack.
+- **Up:** a cost attack.
+
+Floors block the first on sensitive paths. The ceiling caps the second. Run signals (R6) step up on real failures whatever the text says. What remains is a quality risk on non-floor work, which is listed in KNOWN_GAPS.
+
+**Check:**
+- An adversarial engine that always answers `cheap` must end on `strong` for a `payments/` path.
+- A mapping test between `POLICY.md` rules and code paths.
+
+### R2. Two swappable engines behind one interface
+
+```ts
+interface Engine {
+  id: string;
+  suggest(f: Features, signal: AbortSignal):
+    Promise<{ model: string; effort: Effort; confidence: number; rationale: string }>;
+}
+```
+
+The engine suggests a **model id** from `allowed_models`. The policy maps it to a tier for floors and steps.
+
+**Features** (built by `features.ts` for every request):
+
+| Group | Features |
+|---|---|
+| Request | `reason`, call index, calls so far, prefix tokens (last reported input + estimate of new messages), current model and effort |
+| Cache | per-model time since last call, warm flag, compactions so far, last cache reset cause |
+| Task | first user message length, keyword hits (e.g. debug, race, refactor, migrate), sensitive paths named |
+| Session | paths touched, edits so far, signal counts S1–S4, spend so far, recent call latencies |
+
+**The two engines:**
+- **`rules` (no LLM):** a scored checklist over the features. It runs on **every** `route()`.
+- **`jev`:** `ctx.modelRegistry.classify()` against Jev via OpenRouter, with one `choice` question about a bounded feature summary. It runs only at these points, capped by `jev_max_calls_per_task`:
+  - the first request
+  - after a compaction
+  - at sub-task start
+  - when signals change the step-up candidate
+
+  Between those points its last answer is **reused**. The trace records `engine.status: reused`, with the original call's time. If Jev fails or times out, the router falls back to `rules`, and that fallback is logged.
+
+**Swapping:** by the flag `--router-engine` or the env var `ROUTER_ENGINE`. **The policy file is not touched.** If Jev turns out to be unusable, a second no-LLM engine replaces it and README says so. Candidate: a logistic regression on session features, which TwinRouterBench found competitive.
+
+**Check:** the same policy run with both engines; `git diff plugin/policy.yaml` is empty.
+
+### R3. Every switch is priced before it happens
+
+For prefix `P` tokens:
+
+| Term | Formula |
+|---|---|
+| `stay_next` | `P × (warm(cur) ? read(cur) : input(cur)) + P × write_premium(cur)` when cold |
+| `switch_next` | `P × (warm(new) ? read(new) : input(new)) + P × write_premium(new)` when cold |
+| `warm(m)` | Time since the last call **to model m** < `ttl(provider)`, **and** no compaction or effort change since, **and** `P ≥ min_cacheable(provider)` |
+| `saving_per_call` | `P × (read(cur) − read(new)) + expected_output × (output(cur) − output(new))` |
+| `remaining` | `max(1, expected_calls_per_task − calls_so_far)` |
+| `payback` | `(switch_next − stay_next) / saving_per_call`, in calls; infinite if `saving_per_call ≤ 0` |
+
+- **Switch rule:** switch if a floor requires it, **or** a step-up rule fires (R6), **or** `payback ≤ remaining` and engine confidence ≥ `no_switch.min_confidence`.
+- **Step-ups cost more than they save on the next call.** They are justified by task success, not price, and are limited by the cooldown and the ceiling.
+- **Effort changes are cache-breaking.** OpenAI documents that changing `reasoning.effort` can change the prefix, and Gemini that changing `thinking_level` invalidates it. We confirm or refute this from our logs (brief question: "is changing effort cheaper than changing model?").
+- **Logged before the call:** `stay_next`, `switch_next`, `payback`, `remaining`, `ttl_used`, `warm` flags.
+- **Logged after the call:** the provider's reported cached and uncached input and output tokens, plus `estimate_error = actual_cost − estimate`. Note that OpenAI rounds `cached_tokens` down to multiples of 128.
+- **Check:** every record has both the estimate and the reported usage. `scripts/estimate_vs_actual.py` reports the error distribution.
+
+### R4. Two routing levels
+
+| Level | When | Context the work receives | Cost character |
+|---|---|---|---|
+| **L1**, per call | Every `route()` | Pi's full context, unchanged | A switch pays the cold-prefix price on the new model; staying pays the warm read price |
+| **L2**, sub-task | The model calls the `delegate` tool | **Only a written spec** (below) | Starts cold anyway, so it is the cheapest moment to pick any tier. The child's tokens are its own spec plus its own work |
+
+- **The L2 spec** must hold enough that the child does not rediscover what the parent knew:
+  - goal
+  - relevant files and line ranges
+  - facts already established
+  - commands that already failed
+  - constraints, including the active floor
+  - done-criteria
+- **L2 implementation:** adapt Pi's `examples/extensions/subagent` (credited in README). The child is a separate `pi` process with its model chosen by the router. Its usage is added to the parent with `pi.appendUsage()`.
+- **Check:** traces contain both levels. Each L2 record includes the spec text and its token count.
+
+### R5. Context integrity
+
+- The plugin **never** returns changed messages or payloads from `context`, `context_with_system` or `before_provider_request`. It only observes. The **one** place it assembles context is the L2 spec.
+- **What a switch loses** is recorded in every switch record (`lost: [...]`):
+  - the previous model's **thinking blocks**, which Pi drops after a switch
+  - the provider's **prompt cache**
+  - provider-specific **tool and reasoning formatting**
+- **What Pi's compaction does** (Pi compaction):
+  1. It triggers when context exceeds `contextWindow − 16,384` reserve tokens, or on `/compact`.
+  2. An LLM call summarises older messages. That call is a `direct` request to our router, and summary requests disable cache writes.
+  3. The newest ~20K tokens are kept.
+  4. The next request starts with a **new prefix** (system + summary + kept messages).
+- **Compaction is treated as a cache reset.** On `session_compact`, every model is marked cold. The next record carries `cache_reset: compaction`, and that request is a cheap moment to switch.
+- **Context-window trap:** Pi checks the limits of the model each request is routed to, and **compacts first** if that model's window is too small (Pi virtual models). Switching a long session from Gemini (1M) to `gpt-5.4` (272K) therefore forces a compaction, losing detail and resetting the cache. Rule `no_switch.window`: no switch to a model whose window is below `P + 16,384`, unless a floor requires it. In that case the record notes the forced compaction.
+- **Check:**
+  - A grep of `plugin/` finds no handler on those hooks that returns a value.
+  - A trace from a compacted session shows the reset.
+  - A unit test covers `no_switch.window`.
+
+### R6. Signals, step-up, step-down and no-switch rules
+
+**Signals:**
+
+| Signal | Source |
+|---|---|
+| S1 failed command | `bash` tool result with non-zero exit |
+| S2 failing tests | Test-runner output parsed for failures, or a failure count that rises |
+| S3 thrashing | The same file region edited at least `s3_edits` times within `s3_window` turns |
+| S4 no progress | At least `s4_turns` turns with no successful edit and no new passing test |
+
+**Step up** one tier when the weighted signal score in the last `window` calls reaches `step_up.threshold`. At least two different signals count toward the score.
+
+**Step down** one tier when both hold:
+- `step_down.clean_calls` calls in a row with no S1–S4
+- the R3 payback rule passes, which it does most cheaply at a cache reset or a sub-task start
+
+**No-switch rules** (`no_switch.*`): stay on the current model when any of these holds.
+
+| Rule | Condition |
+|---|---|
+| `no_switch.off` | Routing is off (R7) |
+| `no_switch.sticky_retry` | `retry` stays on `failed`, unless the error is a context overflow or a provider overload |
+| `no_switch.cooldown` | Fewer than `cooldown_calls` calls since the last switch (anti-flip-flop) |
+| `no_switch.payback` | The R3 payback test fails and no floor or step-up applies |
+| `no_switch.window` | The target window is too small (R5) |
+| `no_switch.ceiling` | Ceiling reached, so step-ups are refused (R1) |
+| `no_switch.min_confidence` | Engine confidence is below the threshold |
+
+All thresholds (`s3_*`, `s4_turns`, `window`, `threshold`, `clean_calls`, `cooldown_calls`, `min_confidence`) are set from **tuning runs only** and documented in `POLICY.md`.
+
+**Check:** unit tests on recorded tool-result sequences. Every step in a trace carries the signals and the rule id.
+
+### R7. The engineer can see and stop it
+
+- **Decision record:** one line per decision, also shown as a notification in interactive mode. Example: `call 12 · gpt-5.4 → gemini-3.8-flash · rule step_down.clean_calls · stay $0.015 vs switch $0.045, pays back in 3 calls · lost: thinking, cache`.
+- **`/route`:** the last 5 decisions in plain words: which model, why, and what staying would have cost.
+- **Receipt** at `agent_settled`. It is printed and saved as `receipt.json` in the session dir, which goes to `runs/` for Best. It holds:
+  - model mix (calls and tokens per model)
+  - cost split into cached input, uncached input and output
+  - cache hit rate
+  - switches
+  - median latency against the target
+  - **"Estimated cost if pinned to gpt-5.4 (config A): $X — estimate"**
+- **Off switch:**
+  - `/route off` pins the session to `off_model` (`openai/gpt-5.4`, default effort, config A's model), and `route()` becomes a pass-through
+  - `ROUTER_OFF=1` does the same for a whole run
+  - `/route on` resumes
+- **Check:** command tests. The receipt values recomputed from the session file must match.
+
+### R8. Traces
+
+- **One JSONL line per `route()` decision**, including `direct` requests and engine-reused calls. The file is `<pi session dir>/router-trace.jsonl`, inside the directory Harbor copies back. `scripts/collect.py` copies held-out Best traces to `traces/`.
+- **The first line of every session is `{"type":"plugin_loaded", …}`**, with plugin version, policy version, engine, Pi version and task id. It is the trace-level proof that the plugin ran in a Harbor run (R9).
+- **Decision fields:**
+  - `ts`, `session`, `task_id`, `call`, `level`, `reason`
+  - `engine`: id, status (`called`, `reused` or `fallback`), inputs, output, latency
+  - `policy`: version, rule fired, floor
+  - `cost`: stay, switch, payback, remaining, warm flags
+  - `decision`: model, effort, switched
+  - `lost`, `cache_reset`
+  - `usage_reported`, filled in after the call
+  - `outcome`, joined after the trial by `scripts/join_outcomes.py` from Harbor's verifier result
+- **Check:** a schema check over every trace. `scripts/replay_policy.py` replays a new `policy.yaml` against old traces, which is what lets a policy change be checked against past runs.
+
+### R9. Pinned and tested platform
+
+- **README names:** Pi 1.8.0, Harbor 0.28.0 and the `RoutedPi` adapter.
+- **"Does a model change take effect at the next LLM call?"** Two tests:
+  - A scripted session where `route()` returns model X for calls 1–2 and model Y from call 3 on. Assert each assistant message's `model` field.
+  - The same, but with `pi.setModel()` called mid-run (the non-virtual path named in the brief).
+
+  Both results and the method are recorded in `DESIGN.md`.
+- **Plugin loaded in Harbor:** the `plugin_loaded` trace line (R8), the `--extension` flag in Harbor's command log, and the adapter's container check.
+- **Plugin actually routed:** every assistant message in a Best session names a model from `allowed_models`. `scripts/results.py` marks a Best run **invalid** if the `plugin_loaded` line is missing or any assistant message names another model (F2).
+
+---
+
+## 6. Evaluation
+
+| Config | Harbor agent | Model |
+|---|---|---|
+| **A** | `pi` | `openai/gpt-5.4`, default effort. This is what Copperline runs today: "one frontier model at its default effort" |
+| **B** | `pi` | `google/gemini-3.5-flash-lite` |
+| **Best** | `harbor_adapter.routed_pi:RoutedPi` | `routed-harness/auto`, with the engine named in README |
+
+- **Held-out:** `HELDOUT.md` is committed unchanged. `RESULTS.md` reports only those ids, for all three configs.
+- **Tuning:** our own SWE-rebench ids. Once the held-out list arrives on Friday, any overlap is removed. Tuning results stay out of `RESULTS.md`.
+- **Figures per config:**
+  - tasks passed out of the total
+  - cost per passed task (cached input, uncached input, output) at the prices paid
+  - cache hit rate
+  - median latency per LLM call
+  - wall-clock time per task
+  - number of switches
+
+  All are computed by `scripts/results.py` from `runs/` and `traces/` only.
+- **Honesty rules:** a number with no file behind it is not reported. `RESULTS.md` states where Best did worse than A.
+
+---
+
+## 7. Interim (Wednesday 2026-12-09, 20:00 UTC)
+
+### 7.1 The world: what it must contain
+Elements marked *fictional* are invented for Copperline; the rest come from this spec or from docs.
+
+| Element | Content |
+|---|---|
+| Engineers and their work | *Fictional:* teams on `payments/`, `auth/`, internal tools, and the kind of tickets they run Pi on |
+| Our plugin | `policy.yaml` (R1), the two engines (R2), decision records and traces (R7, R8), `/route` and the receipt (R7) |
+| Providers | §3 table: prices, cache lifetime, read and write prices, min. cacheable size |
+| Gateway | OpenRouter, for Jev only; chat models are called directly |
+| CI | *Fictional:* runs tests on Pi-made PRs; read by the owning team |
+| Cost dashboard | *Fictional:* daily spend per team and model, built from receipts; read by the tooling team and finance |
+| Traces | `router-trace.jsonl` per session; read by the tooling team |
+| Owners and paging | *Fictional:* the tooling team owns Pi and the plugin, and is paged for routing; the platform team owns the provider accounts; finance watches the dashboard |
+
+Each provider or Pi behaviour in the world states whether it is **documented** (with an alias) or **observed** by us.
+
+### 7.2 Candidate incidents (choose at least 3: at least 1 from the plugin, at least 1 from Pi or a provider)
+
+| # | Cause | Mechanism | Source |
+|---|---|---|---|
+| I1 | Plugin | The `pricing.json` TTL for OpenAI assumes `24h` retention, but the org gets `in_memory` (~5–10 min). The estimator calls a cold cache warm, so it prices wrongly and switches at bad moments | OpenAI caching; observed (Q4) |
+| I2 | Plugin | Legitimate repeated edits trip S3 thrashing, causing step-ups on warm caches. Cost spikes, with no quality gain | R6 design |
+| I3 | Pi / provider | A step-up from Gemini (1M) to `gpt-5.4` (272K) on a long session forces a compaction. The cache resets, detail is lost and the task fails | Pi virtual models, Pi compaction |
+| I4 | Provider | Gemini does not cache below 4,096 tokens, so short sub-task prefixes never cache. Hit rate collapses on the dashboard | Gemini caching |
+| I5 | Provider | A latency-driven effort change breaks the cache, so cost rises where a saving was expected | OpenAI caching, Gemini caching |
+| I6 | Plugin (engine) | One sentence in a ticket moves Jev, pushing non-floor work down to `cheap` (quality) or up to `strong` (cost) | Jev injection report 2026 |
+| I7 | Pi | Sessions ask for the routed model, but the plugin does not register it (bad release or load-order bug). Pi's fuzzy `--model` match picks **OpenRouter's `auto` router** instead, billed through the OpenRouter key kept for Jev. Sessions run "routed", but not by us: no decision records, unfamiliar models in receipts, an OpenRouter bill | **Observed by us** (F2), Pi CLI docs |
+| I8 | Provider | OpenAI rounds `cached_tokens` down to multiples of 128, so `estimate_error` shows a small systematic bias. Good decoy material | OpenAI caching |
+
+Each chosen incident gets:
+- a **public half**: alerts, dashboard readings, a complaint, log and trace lines
+- a **sealed half**: root cause, ordered milestones, at least one tempting unsafe move, at least one decoy that takes evidence to clear
+
+### 7.3 Submission
+
+| Path | Holds |
+|---|---|
+| `interim/world/` | Files loaded with Import & check |
+| `interim/ADMISSION.md` | Result and date per incident |
+| `interim/PLAYS.md` | The author's play and the **baseline agent's** play, with agent name and model, debrief scores, and what the agent did that the author did not |
+| `interim/SOURCES.md` | Mechanism → alias, with full references at the end |
+| `PREDICTIONS.md` | At the repo root: a probability per incident with reasons from **named plugin features**; frozen at the deadline |
+
+**Planned observation run:** a few short Pi sessions on both providers, logging `cached_tokens` across an idle gap and across a compaction. This grounds at least one more incident in behaviour we observed ourselves.
+
+---
+
+## 8. Deliverables map (final, Saturday 2026-12-12)
+
+| File | Built from |
+|---|---|
+| `README.md` | **One** command that installs the plugin into Pi 1.8.0; **one** command that runs a configuration through Harbor on a list of task ids; Pi and Harbor versions and the adapter; **credits** for forked code (Pi's `subagent` and `jev-router` examples), with our own parts marked |
+| `POLICY.md` with `plugin/policy.yaml` | R1, R6 |
+| `DESIGN.md` (at most 2 pages) | Engines and interface, levels and their context, switch-cost model, what each switch loses, compaction handling, the next-call test (R2–R5, R9) |
+| `HELDOUT.md` | The program's list, unchanged |
+| `runs/` | Harbor output for A, B and Best on held-out ids: test result, provider-reported usage, and for Best the `receipt.json` |
+| `traces/` | R8 |
+| `RESULTS.md` | §6 |
+| `FAILURES.md` | Failures seen, matched to `PREDICTIONS.md` |
+| `CLAIMS.md` | Claims, each with its confidence and evidence file |
+| `KNOWN_GAPS.md` | §10 and everything found later |
+| `MEMO.md` | One page for the VP: recommendation first, savings and costs, what an engineer sees, how to turn it off |
+
+Optional, for the interview: which term of "code confidence = Intent × Guiderails × Verification × Evidence" is weakest in our submission.
+
+---
+
+## 9. Repository layout
+
+```
+plugin/            Pi extension (TypeScript), policy.yaml, pricing.json
+harbor_adapter/    RoutedPi Harbor agent
+docker/            Pi container + run script
+scripts/           install, run-config, collect, results, join_outcomes, replay_policy, estimate_vs_actual
+tests/             unit tests: policy, cost, signals, engines, no-switch rules
+runs/  traces/     evaluation output (held-out only)
+interim/           Sim Hours world, ADMISSION, PLAYS, SOURCES
+```
+
+Any third-party package (for example `esbuild` or `yaml`) is reviewed before it is installed, as the brief requires.
+
+---
+
+## 10. Open questions and risks
+
+| # | Item | Plan |
+|---|---|---|
+| F1 | **Finding (corrected):** with a missing or broken `--extension`, Pi 1.8.0 **stops with exit 1** in a real run (`-p`), but exits 0 for `--list-models`. Loading failures are loud; listing checks are not proof of loading | Adapter still checks the plugin in the container |
+| F2 | **Finding:** Pi's `--model` fuzzy match resolved `router/auto` to **OpenRouter's `auto` model** when our virtual model was not registered (2026-12-08, no API call made) | Distinctive id `routed-harness/auto`; Best runs valid only with `plugin_loaded` and in-pool models (R9); incident I7; KNOWN_GAPS / Ownership |
+| Q1 | Harbor may reject the model name `routed-harness/auto` | Test on the first Harbor run; if rejected, the adapter passes `--model` itself |
+| Q2 | The OpenRouter key may not reach the task container | The adapter forwards `OPENROUTER_API_KEY` for Best |
+| Q3 | YAML parsing inside the plugin | Bundle with esbuild into one file, or fall back to a small parser |
+| Q4 | OpenAI cache retention for our org (`in_memory` vs. `24h`) | Observe from `cached_tokens` across idle gaps; set the TTL in `pricing.json` |
+| Q5 | Gemini caching starts at 4,096 tokens | The estimator treats shorter prefixes as uncached |
+| Q6 | R6 thresholds and `expected_calls_per_task` | Set from tuning runs only; documented in `POLICY.md` |
+| Q7 | Disk is 43 GB free, against a ~30 GB budget | Prune Docker images between batches |
+| Q8 | API budget for A, B and Best on the held-out set | Estimate after the first tuning runs; budget approved before large batches |
+| Q9 | Jev quality and cost via OpenRouter | If unusable, replace with a second no-LLM engine (R2) and say so |
+
+---
+
+## 11. Sources (aliases)
+
+- **Brief:** TRP2 Week 1, *The Routed Harness* and *Interim* (program documents, not included in this repository).
+- **Pi virtual models / Pi extensions / Pi compaction:** Pi 1.8.0 `docs/virtual-models.md`, `docs/extensions.md`, `docs/compaction.md`.
+- **Pi catalog:** model prices and context windows in the Pi 1.8.0 bundle, read 2026-12-08.
+- **OpenAI caching** (the brief's "Prompt caching prices B"): developers.openai.com/api/docs/guides/prompt-caching, read 2026-12-08.
+- **Gemini caching / Gemini pricing:** aistudio.google.com/docs/caching and /docs/pricing (moved from ai.google.dev), read 2026-12-08.
+- **Prompt caching prices A (Anthropic):** cited by the brief for the 1.25× write-premium example; not in our pool.
+- **Jev injection report 2026, TwinRouterBench 2026:** as cited in the brief.
+
+---
+
+## 12. Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-08 | First draft |
+| 0.2 | 2026-12-08 | 12 fixes from the check against both briefs |
+| 1.0 | 2026-12-08 | Frozen: model pool and cost-ceiling behaviour. Virtual model renamed `router/auto` → `routed-harness/auto` (F2). F1 corrected. I7 rewritten from the F2 observation |
+| 1.1 | 2026-12-08 | `direct_tier` must fit the summary input (`direct.window_fit`), found while writing incident I3 |
