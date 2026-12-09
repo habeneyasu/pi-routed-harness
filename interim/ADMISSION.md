@@ -1,10 +1,9 @@
 # Admission results
 
-Results of Sim Hours Admission, from Import & check. *Pending* means not yet run.
+Results of Sim Hours Admission for the world `software/habeneyasu-copperline-agent-platform` 1.1.0 (`world/world.yaml`), loaded as a package with Import & check.
 
-| Incident | File | Admission result | Date passed | Notes |
+| Incident | Scenario (files) | Admission result | Date passed | Notes |
 |---|---|---|---|---|
-| I1: "Cached" calls billed at full price | `world/incidents/I1-stale-cache-lifetime.md` | Pending | — | |
-| I2: Pi keeps jumping between models | `world/incidents/I2-search-misses-trigger-step-ups.md` | Pending | — | |
-| I3: Pi forgot what it had found | `world/incidents/I3-floor-switch-forces-compaction.md` | Pending | — | |
-| I7: Routed sessions our router never saw | `world/incidents/I7-sessions-routed-by-someone-else.md` | Pending | — | |
+| I1: Cached calls billed at full price | `cache-billed-full-price` 1.0.0 (`world/scenarios/cache-billed-full-price/`) | **Admitted** | 2026-12-09 | |
+| I2: Payment reviews that missed things | `cheap-payment-reviews` 1.0.1 (`world/scenarios/cheap-payment-reviews/`) | **Admitted** | 2026-12-09 | 1.0.0, on world 1.0.0, failed: the oracle's fix step was refused. 1.0.1 gives the fix action no parameters. |
+| I3: Jev rollout that stopped at a fifth | `jev-rollout-stuck` 1.0.0 (`world/scenarios/jev-rollout-stuck/`) | **Admitted** | 2026-12-09 | |

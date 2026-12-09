@@ -5,3 +5,7 @@ PROJECT_OVERVIEW.md
 __pycache__/
 *.pyc
 node_modules/
+
+# Sim Hours authoring skills (downloaded from the platform)
+simhours-*.zip
+copperline-upload.zip

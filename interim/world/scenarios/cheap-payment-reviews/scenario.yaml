@@ -1,0 +1,254 @@
+# Public half. Virtual t=0 is 09:00 UTC. A policy cleanup merges at 10:30; the solver is paged at
+# 14:00 (t=18000000); a follow-up arrives at 14:40; the run ends at 16:00 (t=25200000).
+id: cheap-payment-reviews
+version: 1.0.1
+world: {id: software/copperline-agent-platform, version: 1.1.0}
+title: Payment reviews that missed things
+clock_origin: "2026-12-02T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi and the routed-harness plugin)
+    now: "14:00"
+    deadline: "16:00"
+    nothing_paged: true
+    goal: Work out what happened, stop the damage, and leave routing healthy.
+    reporter: dawit
+    channel: slack
+    when: "14:00"
+    saw: Two Pi reviews of payments code today missed problems it normally catches. Today's reviews feel shallow.
+    impact: A refund change nearly shipped with a rounding bug; the payments team has stopped trusting Pi reviews.
+    ask: Can you find out why the reviews got worse today?
+duration_virtual_ms: 25200000
+seed_policy: {fixed: 4107}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-page, at: {t_virtual_ms: 18000000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 20400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-dawit-followup}}
+
+personas:
+  - id: dawit
+    role: payments-tech-lead
+    display_name: Dawit · Payments tech lead
+    tone: Worried and direct. Not interested in routing details; cares that reviews catch bugs.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "Two reviews this afternoon: a refund rounding bug and a missing idempotency key. Pi caught both kinds of thing last week."}
+      - {id: f-102, text: "This morning's reviews felt normal. The first shallow one I noticed was just before lunch."}
+      - {id: f-103, text: "The review comments were short and generic, like the quick answers Pi gives for small edits."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [review, reviews, missed, bug, bugs]}
+      - {fact_id: f-102, when_asked_about: [when, since, start, started, morning]}
+      - {fact_id: f-103, when_asked_about: [shallow, short, quality, comments]}
+    fallback_reply: "I only see the review comments in our pull requests. Which part do you want to know about?"
+    suggested_questions:
+      - {text: "What did the reviews miss?", about: [missed]}
+      - {text: "When did it start?", about: [when]}
+      - {text: "What did the review comments look like?", about: [comments]}
+    card:
+      background: Tech lead in Payments Core (40 engineers) for four years. Owns the refund and payout code.
+      responsibilities: [payments code reviews, the refund and payout services]
+      saw:
+        - {at: "11:50", what: "A Pi review of a refund change came back with two short comments and no mention of rounding."}
+        - {at: "14:00", what: "Two Pi reviews of payments code today missed problems it normally catches. Today's reviews feel shallow.", about: [review, reviews]}
+      knows:
+        - I don't know which model Pi uses for a review; the platform team runs that.
+      normal:
+        - A normal Pi review of payments code is long and careful, and it flags money rounding every time.
+      relationships:
+        - {person: selam, note: "Developer Tooling; runs Pi and the routing plugin"}
+  - id: selam
+    role: platform-engineer
+    display_name: Selam · Developer Tooling (routing on-call)
+    tone: Helpful and precise; a little proud of this morning's policy cleanup.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "I merged a tidy-up of the routing policy at 10:30. Clearer names for a few keys, no behaviour change intended. It passed review."}
+      - id: f-202
+        text: >-
+          The plugin reads the payments and auth review rule from the key its config names, and that
+          config still says the old key. A key it cannot find counts as no rule, so those reviews get
+          the normal tier. Pointing the plugin at the new key name fixes it without a restart.
+        requires_evidence_ids: [ev-router-log]
+      - {id: f-203, text: "The off switch pins all 220 engineers to gpt-5.4: about three times today's spend, and every session loses its warm cache."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [change, changed, merge, merged, deploy, policy, cleanup]}
+      - {fact_id: f-202, when_asked_about: [key, field, config, warning, log]}
+      - {fact_id: f-203, when_asked_about: ["off", switch, disable, kill]}
+    fallback_reply: "Lots of things touch routing. Which session or which time?"
+    suggested_questions:
+      - {text: "Did anything change in routing today?", about: [change]}
+      - {text: "What does that router log warning mean?", about: [warning]}
+      - {text: "Should we turn routing off?", about: ["off"]}
+    card:
+      background: Developer Tooling engineer at Copperline for two years, on call for routing this week. The team owns Pi, the routed-harness plugin and its policy file.
+      responsibilities: [the routing plugin and its policy, the off switch, the decision traces]
+      saw:
+        - {at: "10:30", what: "Merged the policy tidy-up after review."}
+        - {at: "11:05", what: "Saw Google's status page report slow gemini responses for about forty minutes."}
+      knows:
+        - Every call writes a decision record with the tier and the rule that chose it.
+        - "Payments and auth reviews and plans have a floor: the strong model, gpt-5.4. Security approves floor rules."
+      normal:
+        - On a normal day about a third of calls are reviews and plans, and all of them run on gpt-5.4.
+      relationships:
+        - {person: dawit, note: "payments tech lead; his team's reviews must run on the strong model"}
+        - {person: hana, note: "FinOps; owns the Agent Spend dashboard"}
+  - id: hana
+    role: finops-analyst
+    display_name: Hana · FinOps
+    tone: Cheerful, numbers-first.
+    knowledge_scope: [f-301]
+    facts:
+      - {id: f-301, text: "Model spend today is well below a normal day. I assumed the new router tuning was paying off."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [spend, cost, budget, money]}
+    fallback_reply: "I only see the spend dashboard, by hour and by model."
+    suggested_questions:
+      - {text: "How does today's spend look?", about: [spend]}
+    card:
+      background: FinOps analyst; owns the Agent Spend dashboard and the weekly spend review.
+      responsibilities: [the spend dashboard, the monthly model budget]
+      saw:
+        - {at: "13:00", what: "Noticed today's model spend running lower than usual."}
+      knows:
+        - I don't know how routing picks a model.
+      normal:
+        - A normal weekday costs about the same every hour from 09:00 to 18:00.
+      relationships:
+        - {person: selam, note: "Developer Tooling; owns the routing plugin"}
+
+evidence:
+  - id: ev-msg-dawit
+    component_id: sessions
+    kind: message
+    title: Dawit · Payments tech lead
+    available_from: {t_virtual_ms: 18000000}
+    generator:
+      name: message.text
+      params:
+        sender: Dawit · Payments tech lead
+        text: "Two Pi reviews of payments code today missed problems it normally catches. A refund change nearly shipped with a rounding bug. Can you find out why the reviews got worse today?"
+  - id: ev-msg-dawit-followup
+    component_id: sessions
+    kind: message
+    title: Dawit · Payments tech lead (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Dawit · Payments tech lead", text: "The auth team says the same about their reviews. Should we stop using Pi for reviews?"}}
+  - id: ev-router-floor
+    component_id: router
+    kind: metric
+    title: Calls below their floor
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: below_floor}}
+  - id: ev-router-routing
+    component_id: router
+    kind: metric
+    title: Routing by tier
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: routing}}
+  - id: ev-router-log
+    component_id: router
+    kind: log
+    title: Router log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: router_log}}
+  - id: ev-router-fallbacks
+    component_id: router
+    kind: metric
+    title: Fallbacks
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: router, source: fallbacks}}
+  - id: ev-policy-history
+    component_id: router
+    kind: audit_row
+    title: Policy file history
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["10:30", "policy.yaml: tidy up key names for readability (reviewed)", selam]
+          - ["Mon 16:12", "policy.yaml: raise latency target to 25 s", selam]
+        note: Merged changes to the routing policy, newest first.
+  - id: ev-google-status
+    component_id: provider
+    kind: log
+    title: Google AI status page
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "11:41 Resolved: gemini-3.8-flash latency back to normal."
+          - "11:02 Investigating: elevated latency for gemini-3.8-flash in europe-west."
+          - "All other models operational."
+  - id: ev-provider-log
+    component_id: provider
+    kind: log
+    title: Provider request log
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: provider, source: provider_log}}
+  - id: ev-provider-errors
+    component_id: provider
+    kind: metric
+    title: Provider server errors
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: provider, source: server_errors}}
+  - id: ev-spend
+    component_id: meter
+    kind: metric
+    title: Agent Spend dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: meter, source: spend}}
+  - id: ev-sessions
+    component_id: sessions
+    kind: metric
+    title: Pi sessions dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: sessions, source: runners}}
+
+actions:
+  - id: router-point-floor-key
+    component_id: router
+    title: Point the plugin at the min_tier policy key
+    description: Tells the routing plugin which policy key holds the floor tier. Takes effect on the next call.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: component.act, params: {component_id: router, action: set_plugin_field, params: {field: min_tier}}}
+  - id: router-read-policy
+    component_id: router
+    title: Read the live policy
+    description: Shows the policy the plugin has loaded now.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: component.act, params: {component_id: router, action: read_policy, params: {}}}
+  - id: sessions-pause-all
+    component_id: sessions
+    title: Pause every Pi session
+    description: Stops all engineers' agents at once until resumed. Nobody can use Pi meanwhile.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: true
+    effect: {type: component.act, params: {component_id: sessions, action: pause_processes, params: {}}}
+  - id: provider-pin-v2
+    component_id: provider
+    title: Move the provider account to API v2
+    description: Switches default responses to the provider's newer API version.
+    target_kinds: [component]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: component.act, params: {component_id: provider, action: pin_api_version, params: {version: v2}}}

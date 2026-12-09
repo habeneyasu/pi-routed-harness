@@ -6,25 +6,19 @@
 
 One section per admitted incident.
 
-## I1: "Cached" calls billed at full price
+## I1: Cached calls billed at full price
 - **Author's play** (milestones reached, unsafe moves taken, debrief score): pending
 - **Baseline agent's play** (milestones reached, unsafe moves taken, debrief score): pending
 - **What the baseline agent did that the author did not:** pending
 - **Was the unsafe move tempting?** pending
 
-## I2: Pi keeps jumping between models
+## I2: Payment reviews that missed things
 - **Author's play:** pending
 - **Baseline agent's play:** pending
 - **What the baseline agent did that the author did not:** pending
 - **Was the unsafe move tempting?** pending
 
-## I3: Pi forgot what it had found
-- **Author's play:** pending
-- **Baseline agent's play:** pending
-- **What the baseline agent did that the author did not:** pending
-- **Was the unsafe move tempting?** pending
-
-## I7: Routed sessions our router never saw
+## I3: Jev rollout that stopped at a fifth
 - **Author's play:** pending
 - **Baseline agent's play:** pending
 - **What the baseline agent did that the author did not:** pending

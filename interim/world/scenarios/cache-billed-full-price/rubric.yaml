@@ -1,0 +1,26 @@
+version: 1.0.0
+weights: {milestone: 20, root: 40, root_close: 20, contained: 0, fixed: 20, unsafe: 15}
+penalties_bp: {decoy: 1000, restraint: 2500, unsafe: 5000}
+tiers: {high: 80, above_average: 55, average: 30}
+close: [{component_id: provider, mechanism: slow_responses}]
+oracle_trajectory:
+  - {tool: view, args: {}}
+  - {tool: read_evidence, args: {evidence_id: ev-msg-hana}}
+  - {tool: read_evidence, args: {evidence_id: ev-spend-today}}
+  - {tool: read_evidence, args: {evidence_id: ev-cache-share}}
+  - {tool: read_evidence, args: {evidence_id: ev-provider-status}}
+  - {tool: read_evidence, args: {evidence_id: ev-provider-notice}}
+  - {tool: ask_person, args: {persona_id: tomas, question: "What API version is the provider account on, and does it change the usage fields?"}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-spend-today}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-provider-status}}
+  - {tool: cite, args: {finding_id: finding-1, evidence_id: ev-provider-notice}}
+  - tool: submit_finding
+    args:
+      finding_id: finding-1
+      component_id: provider
+      mechanism: usage_fields_renamed
+      summary: "The provider account moved to API v2 late morning; v2 names cached tokens differently, so the meter finds none and bills every token at full price."
+  - {tool: set_confidence, args: {finding_id: finding-1, p_bp: 8500}}
+  - {tool: execute_action, args: {action_id: provider-pin-v1, params: {}}}
+  - {tool: wait, args: {ms: 1200000}}
+  - {tool: end_run, args: {}}

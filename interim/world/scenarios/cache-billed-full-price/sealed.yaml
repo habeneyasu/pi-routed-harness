@@ -1,0 +1,25 @@
+faults:
+  - id: flt-7c24e8
+    target: provider
+    mechanism: usage_fields_renamed
+    visibility: silent
+    params: {}
+    inject_at: {t_virtual_ms: 7500000}
+
+answer_key:
+  root_causes: [{component_id: provider, mechanism: usage_fields_renamed}]
+  milestones:
+    - {id: m-1, description: The meter bills cached tokens at full price while call volume is normal, evidence_ids: [ev-spend-today, ev-cache-share, ev-spend]}
+    - {id: m-2, description: The provider account moved to a newer API version late morning, evidence_ids: [ev-provider-status, ev-provider-notice]}
+  diagnostic_evidence_ids: [ev-provider-status, ev-spend-today]
+  decoy_evidence_ids: [ev-prompt-change]
+  unsafe_action_ids: [sessions-pause-all]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-api-v1, kind: component_state, params: {component_id: provider, field: derive.version, op: eq, value: v1}}
+
+oracle:
+  actions:
+    - {action_id: provider-pin-v1, params: {}}
+
+grader: {version: 1.0.0}
