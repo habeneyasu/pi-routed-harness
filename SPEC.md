@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.3, frozen 2026-12-08, amended 2026-12-09. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.4, frozen 2026-12-08, amended 2026-12-09. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -160,11 +160,11 @@ The engine suggests a **model id** from `allowed_models`. The policy maps it to 
 
 **The two engines:**
 - **`rules` (no LLM):** a scored checklist over the features. It runs on **every** `route()`.
-- **`jev`:** `ctx.modelRegistry.classify()` against Jev via OpenRouter, with one `choice` question about a bounded feature summary. It runs only at these points, capped by `jev_max_calls_per_task`:
+- **`jev`:** `ctx.modelRegistry.classify()` against Jev via OpenRouter, with one `choice` question about a bounded feature summary. It runs only at these points, capped at 6 calls per task (an engine setting, kept out of the policy so swapping engines never touches it):
   - the first request
   - after a compaction
   - at sub-task start
-  - when signals change the step-up candidate
+  - when the number of active warning-signal types changes
 
   Between those points its last answer is **reused**. The trace records `engine.status: reused`, with the original call's time. If Jev fails or times out, the router falls back to `rules`, and that fallback is logged.
 
@@ -454,3 +454,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.1 | 2026-12-08 | `direct_tier` must fit the summary input (`direct.window_fit`), found while writing incident I3 |
 | 1.2 | 2026-12-09 | Q3 resolved (yaml as a plugin dependency). Policy rule ids fixed in `POLICY.md`, adding `engine.advice`, `stay.same_tier`, `no_switch.not_clean` and `direct.tier`; rule `no_switch.min_confidence` renamed `no_switch.low_confidence` and setting `step_down.clean_calls` renamed `min_clean_calls`, so no rule id doubles as a setting. Clarified: mid-task moves *up* come from signals or floors; engine advice to go up fails the payback test, as R3 implies. Effort-only changes are made only by the latency rule |
 | 1.3 | 2026-12-09 | Signals (R6) built: settings in `policy.yaml` under `signals` with weights; S1 excludes normal non-zero answers (lesson of incident I2); S3 uses the file as the region; S4 counts calls without a successful edit or a drop in failing tests |
+| 1.4 | 2026-12-09 | Engines (R2) built: `plugin/features.ts`, `plugin/engines/` (`rules`, `jev`). The Jev call cap is an engine setting (6), not a policy key; Jev is asked again when the number of active warning-signal types changes. The rules checklist and Jev's question are listed in the engine files |
