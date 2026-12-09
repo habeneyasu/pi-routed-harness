@@ -200,7 +200,7 @@ test("POLICY.md and the code name exactly the same rule ids (SPEC R1)", () => {
 	// Rule ids: every "x.y" string literal in policy.ts, except policy settings such as "step_up.score_threshold".
 	const source = readFileSync(new URL("../plugin/policy.ts", import.meta.url), "utf8");
 	const settings = new Set(
-		(["step_up", "step_down", "no_switch"] as const).flatMap((section) => Object.keys(policy[section]).map((k) => `${section}.${k}`)),
+		(["step_up", "step_down", "no_switch", "signals"] as const).flatMap((section) => Object.keys(policy[section]).map((k) => `${section}.${k}`)),
 	);
 	const code = new Set([...source.matchAll(/"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]).filter((id) => !settings.has(id)));
 	assert.ok(code.size >= 12, `found only ${code.size} rule ids in policy.ts`);

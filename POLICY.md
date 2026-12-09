@@ -30,6 +30,18 @@ This page explains, in plain words, how the router picks a model for each step o
 | `latency.reduce_effort` | **Too slow.** If the typical (median) call over the last 5 takes longer than 25 seconds, and no floor or step-up is active, the reasoning effort is lowered one level. |
 | `stay.same_tier` | **Nothing to change.** The decision matches the current model and effort. |
 
+### Warning signals
+The router watches what happens in the task and keeps a score over the last 8 model calls:
+
+| Signal | Counts when | Weight |
+|---|---|---|
+| Failed command | A shell command fails, for example a build error. **Not counted:** answers that only look like failures, such as a search that finds nothing (`grep`, `rg` exit 1), files that differ (`diff`, `git diff --exit-code`), a `test` that is false, or pytest finding no tests | 1 |
+| Failing tests | A test run reports failures. It is counted as this signal only, not also as a failed command | 1.5 |
+| Thrashing | The same file is edited 3 times within 6 calls | 1 |
+| No progress | 8 calls pass with no successful edit and no drop in failing tests | 1 |
+
+A score of 3 from at least 2 different signals triggers `step_up.signals`. Six calls with no signal at all allow `step_down.clean_calls`.
+
 ### When the router will not switch
 Even when a rule above suggests a different model, the router stays where it is if:
 
