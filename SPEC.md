@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.7, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.8, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -308,7 +308,10 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
   - `lost`, `cache_reset`
   - `usage_reported`, filled in after the call
   - `outcome`, joined after the trial by `scripts/join_outcomes.py` from Harbor's verifier result
-- **Check:** a schema check over every trace. `scripts/replay_policy.py` replays a new `policy.yaml` against old traces, which is what lets a policy change be checked against past runs.
+- **Built (slice 5b):** `plugin/trace.ts`.
+  - `TraceWriter` holds each decision until its call's usage is known, then writes **one complete line**. A decision whose call never reports usage (aborted, or the session ends) is still written, with `usage_reported: null`.
+  - Field names as written: `engine {id, status, inputs, output, latency_ms, error}`, `policy {version, rule, floor, notes}`, `cost {stay_usd, switch_usd, payback_calls, remaining_calls, warm, ttl_used_s}` (null when no model change was priced; `payback_calls: null` means it never pays back), `decision {model, effort, switched}`, `usage_warnings` (R3). `plugin_loaded` also carries `pricing_version`.
+- **Check:** `checkTrace()` (schema check: first line is `plugin_loaded`, every field present, valid JSON), tested in `tests/trace.test.ts`. `scripts/replay_policy.py` (later) replays a new `policy.yaml` against old traces, which is what lets a policy change be checked against past runs.
 
 ### R9. Pinned and tested platform
 
@@ -502,3 +505,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.5 | 2026-12-10 | Added §6.1 run limits and §6.2 build order (smoke test first; A and B start as soon as the held-out list arrives). R3: the usage mapping is tested with recorded usage from both providers, and a warm call with 0 cached tokens is flagged (lesson of incident I1). Smoke-test findings recorded (Pi `input` excludes cached tokens; 9-minute Pi install per task; Gemini free tier). Gemini stays on the free tier: throttle plan in §6.1 |
 | 1.6 | 2026-12-10 | **Model pool changed to Google only, free tier** (user decision: no OpenAI or OpenRouter billing): strong `gemini-3.8-flash`, mid `gemini-3.5-flash-lite`, cheap `gemini-2.5-flash-lite`. Deviations from the brief listed in §3.1. Config A and B models, `off_model` and examples updated |
 | 1.7 | 2026-12-10 | Slice 5a built: usage mapping (`plugin/usage.ts`) with three trace warnings, tested on recorded smoke-test usage |
+| 1.8 | 2026-12-10 | Slice 5b built: trace writer and schema check (`plugin/trace.ts`); R8 field names fixed |
