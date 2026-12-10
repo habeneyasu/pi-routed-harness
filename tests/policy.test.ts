@@ -160,6 +160,22 @@ test("slow calls lower the effort one level; effort-only advice is otherwise ign
 	assert.equal(effortOnly.switched, false);
 });
 
+test("slow calls never lower the effort while a floor is active", () => {
+	const onFloor = decide(
+		policy,
+		input({
+			current: { model: STRONG, effort: "medium" },
+			advice: { model: STRONG, effort: "medium", confidence: 0.9, rationale: "" },
+			touchedPaths: ["payments/ledger.py"],
+			recentLatenciesS: [30, 31, 40],
+		}),
+	);
+	assert.equal(onFloor.model, STRONG);
+	assert.equal(onFloor.effort, "medium");
+	assert.equal(onFloor.switched, false);
+	assert.notEqual(onFloor.rule, "latency.reduce_effort");
+});
+
 test("retries stay on the failed model unless it overflowed or was overloaded", () => {
 	const sticky = decide(policy, input({ reason: "retry", retryError: "500 internal error", advice: adversarialCheap }));
 	assert.equal(sticky.model, MID);
