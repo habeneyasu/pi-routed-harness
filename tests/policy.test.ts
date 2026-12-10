@@ -7,9 +7,11 @@ import { activeFloor, decide, globToRegExp, loadPolicy, type PolicyInput, valida
 const pricing: Pricing = JSON.parse(readFileSync(new URL("../plugin/pricing.json", import.meta.url), "utf8"));
 const policy = loadPolicy(new URL("../plugin/policy.yaml", import.meta.url).pathname);
 
-const STRONG = "openai/gpt-5.4";
-const MID = "google/gemini-3.8-flash";
-const CHEAP = "google/gemini-3.5-flash-lite";
+const STRONG = "google/gemini-3.8-flash";
+const MID = "google/gemini-3.5-flash-lite";
+const CHEAP = "google/gemini-2.5-flash-lite";
+/** All pool models hold 1M tokens; window tests pretend the strong model holds 272K, as a smaller model would. */
+const smallStrongWindow = (m: string) => (m === STRONG ? 272_000 : 1_048_576);
 const NOW = 1_000_000_000;
 
 /** Defaults: a calm continuation on a warm mid session, engine agreeing with the current model. */
@@ -51,7 +53,7 @@ function input(over: Partial<PolicyInput> = {}): PolicyInput {
 const adversarialCheap = { model: CHEAP, effort: "low" as const, confidence: 0.99, rationale: "always cheap" };
 
 test("the repository's policy.yaml loads and validates", () => {
-	assert.equal(policy.version, "1.0");
+	assert.equal(policy.version, "1.1");
 	assert.equal(policy.allowed_models.strong, STRONG);
 });
 
@@ -84,7 +86,7 @@ test("a sensitive path named in the task text raises the floor; a look-alike doe
 });
 
 test("a floor overrides the cooldown and the window rule, and notes the forced compaction", () => {
-	const d = decide(policy, input({ touchedPaths: ["auth/session_store.py"], callsSinceSwitch: 0, prefixTokens: 305_000 }));
+	const d = decide(policy, input({ touchedPaths: ["auth/session_store.py"], callsSinceSwitch: 0, prefixTokens: 305_000, contextWindow: smallStrongWindow }));
 	assert.equal(d.model, STRONG);
 	assert.equal(d.rule, "floor.auth");
 	assert.ok(d.notes.some((n) => n.includes("forced compaction")));
@@ -105,7 +107,7 @@ test("step up respects the cooldown", () => {
 });
 
 test("step up is refused when the target window is too small", () => {
-	const d = decide(policy, input({ signals: { score: 4, types: 2, cleanCalls: 0 }, prefixTokens: 300_000 }));
+	const d = decide(policy, input({ signals: { score: 4, types: 2, cleanCalls: 0 }, prefixTokens: 300_000, contextWindow: smallStrongWindow }));
 	assert.equal(d.model, MID);
 	assert.equal(d.rule, "no_switch.window");
 });
@@ -186,7 +188,7 @@ test("retries stay on the failed model unless it overflowed or was overloaded", 
 
 test("compaction summaries go to direct_tier, or the cheapest model whose window fits", () => {
 	assert.equal(decide(policy, input({ reason: "direct" })).model, MID);
-	const withFloor = decide(policy, input({ reason: "direct", touchedPaths: ["auth/a.py"], prefixTokens: 290_000 }));
+	const withFloor = decide(policy, input({ reason: "direct", touchedPaths: ["auth/a.py"], prefixTokens: 290_000, contextWindow: smallStrongWindow }));
 	assert.equal(withFloor.rule, "direct.window_fit");
 	assert.equal(withFloor.model, CHEAP);
 });

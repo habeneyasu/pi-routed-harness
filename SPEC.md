@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.5, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.6, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -23,8 +23,8 @@ Then measure, on the shared held-out SWE-rebench tasks, what it saves and what i
 | Pi | `@earendil-works/pi-coding-agent` **1.8.0** | Runs only in Docker (`docker/Dockerfile.pi`, `docker/run-pi.sh`) |
 | Harbor | **0.28.0** | Built-in `pi` agent for A and B; our `harbor_adapter.routed_pi:RoutedPi` for Best |
 | Dataset | `swe-rebench/swe-rebench-leaderboard` | Held-out ids arrive Friday; tuning uses other ids |
-| Keys (`.env`, git-ignored) | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | OpenRouter is used for Jev only |
-| Gateway | None for chat models: Pi calls OpenAI and Google directly. **OpenRouter** is a gateway for the Jev decision model only | |
+| Keys (`.env`, git-ignored) | `GEMINI_API_KEY` (free tier) for all chat models; `OPENROUTER_API_KEY` for Jev only | `OPENAI_API_KEY` is not used: no OpenAI billing (§3.1) |
+| Gateway | None for chat models: Pi calls Google directly. **OpenRouter** is a gateway for the Jev decision model only | |
 
 **Routing hook:** Pi's **virtual model** API (Pi virtual models). The plugin registers `routed-harness/auto`. The id is deliberately distinctive: Pi's `--model` does fuzzy matching, and the earlier name `router/auto` resolves to OpenRouter's own `auto` router when our plugin has not registered it (F2). Pi calls `route()` **before every request**, with `reason` set to one of:
 - `user`: the first request after a user message
@@ -38,27 +38,37 @@ Each assistant message records the physical model that answered. No request rewr
 
 ---
 
-## 3. Model pool (fixed 2026-12-08)
+## 3. Model pool (changed 2026-12-10: Google only, free tier)
 
-Prices are USD per 1M tokens, from Pi 1.8.0's catalog, checked against the provider pages on 2026-12-08.
+Prices are USD per 1M tokens, from Pi 1.8.0's catalog (`pi-ai` `google.json`), which match OpenRouter's public model list on 2026-12-10. All three run on the Gemini API **free tier**: the amount actually paid is $0, and every cost in this project is at these list prices, labelled as such.
 
 | Tier | Model | Context window | Input | Cached read | Cache write | Output | Cache lifetime | Min. cacheable |
 |---|---|---|---|---|---|---|---|---|
-| `strong` | `openai/gpt-5.4` | 272K | 2.50 | 0.25 (0.1×) | none | 15.00 | in-memory: ~5–10 min idle, ≤1 h; `24h` retention for non-ZDR orgs | varies (≤ GPT-5.5) |
-| `mid` | `google/gemini-3.8-flash` | 1M | 0.75 | 0.075 (0.1×) | none | 3.75 | best-effort, up to 24 h | 4,096 |
-| `cheap` | `google/gemini-3.5-flash-lite` | 1M | 0.30 | 0.03 (0.1×) | none | 2.50 | best-effort, up to 24 h | 4,096 |
+| `strong` | `google/gemini-3.8-flash` | 1M | 0.75 | 0.075 (0.1×) | none | 3.75 | best-effort, up to 24 h | 4,096 |
+| `mid` | `google/gemini-3.5-flash-lite` | 1M | 0.30 | 0.03 (0.1×) | none | 2.50 | best-effort, up to 24 h | 4,096 |
+| `cheap` | `google/gemini-2.5-flash-lite` | 1M | 0.10 | 0.01 (0.1×) | none | 0.40 | best-effort, up to 24 h | 4,096 |
 
-- **Price-ratio rule:** strong / cheap = 8.3× on input and 6× on output, above the required 3×. ✅
-- **Different from the brief's example:** the brief uses Anthropic's 1.25× cache-write premium. Neither of our providers charges for writes at these model versions, so a switch costs "the prefix at full input price on the new model". All price and lifetime constants live in `plugin/pricing.json`, not in code.
+- **Price-ratio rule:** strong / cheap = 7.5× on input and 9.4× on output, above the required 3×. ✅
+- **Why `gemini-3.8-flash` is `strong`:** it is the newest Flash model and is built for long-horizon software-engineering agents. `gemini-3.5-flash` lists higher (1.50 / 9.00) but is an older generation; we do not assume price means capability.
+- **No cache-write premium** at these model versions, so a switch costs "the prefix at full input price on the new model". All price and lifetime constants live in `plugin/pricing.json`, not in code.
 - **Worked example (60K-token prefix, warm on `strong`):**
-  - Staying costs 60,000 × $0.25/M = **$0.015**.
-  - Switching to `cheap` costs 60,000 × $0.30/M = **$0.018**, cold.
-  - Each later call on `cheap`, warm, costs $0.0018, against $0.015 on `strong`.
-  - The switch pays back after **one** later call (ignoring output). A switch to `strong` from a warm `cheap` session costs $0.15 against $0.0018 for staying, so stepping *up* is the expensive direction.
+  - Staying costs 60,000 × $0.075/M = **$0.0045**.
+  - Switching to `cheap` costs 60,000 × $0.10/M = **$0.006**, cold.
+  - Each later call on `cheap`, warm, costs $0.0006, against $0.0045 on `strong`.
+  - The switch pays back after **one** later call (ignoring output). A switch to `strong` from a warm `cheap` session costs $0.045 against $0.0006 for staying, so stepping *up* is the expensive direction.
 - **To verify:**
-  - `gpt-5.4` prices are in Pi's catalog but not yet checked on OpenAI's pricing page.
-  - Whether our OpenAI org gets `in_memory` or `24h` retention is unknown. We observe it (Q4).
+  - Free-tier requests per minute and per day for each of the three models (AI Studio rate-limit page). `gemini-3.5-flash-lite` was observed at 15 requests/min.
+  - Minimum cacheable prefix per model: 4,096 is used for all three until observed.
   - Gemini prices rise on 2027-01-01, which is after the deadline.
+
+### 3.1 Deviations from the brief (documented, not hidden)
+
+| Brief rule | What we do | Why | Effect on the results |
+|---|---|---|---|
+| "At least two models from at least two providers" | **One provider** (Google), three models | No paid API: OpenAI has no free tier, and OpenRouter's free models allow 50 requests/day without a credit purchase (OpenRouter limits page, 2026-12-10), too few for one task per config | Every switch stays within one provider, so cross-provider effects (tool and reasoning formatting, R5) are not exercised. Stated in README and `CLAIMS.md` |
+| Config A = "what the client actually runs" (one frontier model) | A = `gemini-3.8-flash`, the strongest model in **our** pool, not a frontier model | Same budget reason | Savings against A are savings against a mid-priced model, smaller than against a frontier model. `RESULTS.md` says so |
+| Costs "at the prices you paid" | List prices, labelled; $0 actually paid | Free tier | Figures show what the same runs would cost on a paid key |
+| (Implicit) unthrottled runs | B and Best are throttled to stay under the free-tier rate limit (§6.1) | Pi stops on HTTP 429 | Wall-clock time per task includes the waits; median latency per call does not |
 
 ---
 
@@ -104,7 +114,7 @@ Each requirement has an id, the behaviour, and how it is checked. Every rule in 
 | Key | Meaning |
 |---|---|
 | `allowed_models` | tier → model id (§3) |
-| `off_model` | The model used when routing is off: **`openai/gpt-5.4`**, config A's model, at default effort |
+| `off_model` | The model used when routing is off: **`google/gemini-3.8-flash`**, config A's model, at default effort |
 | `cost_ceiling_usd_per_task` | Spend limit per task |
 | `latency_target_s_per_call` | Target median seconds per LLM call |
 | `floors` | path globs → minimum tier, for example `payments/**` and `auth/**` → `strong` |
@@ -190,7 +200,7 @@ For prefix `P` tokens:
 - **Effort changes are cache-breaking.** OpenAI documents that changing `reasoning.effort` can change the prefix, and Gemini that changing `thinking_level` invalidates it. We confirm or refute this from our logs (brief question: "is changing effort cheaper than changing model?").
 - **Logged before the call:** `stay_next`, `switch_next`, `payback`, `remaining`, `ttl_used`, `warm` flags.
 - **Logged after the call:** the provider's reported cached and uncached input and output tokens, plus `estimate_error = actual_cost − estimate`. Note that OpenAI rounds `cached_tokens` down to multiples of 128.
-- **Reading the reported usage (lesson of incident I1).** The two providers name cached tokens differently: OpenAI `usage.prompt_tokens_details.cached_tokens`, Gemini `usageMetadata.cachedContentTokenCount`. The plugin reads Pi's own usage object, not the raw provider fields, and maps it to `ReportedUsage` (`input` includes cached tokens). **Observed in the smoke test (2026-12-10, Gemini):** Pi's usage is `{input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost}`, and Pi's `input` **excludes** cached tokens (one call: input 4,004 + cacheRead 14,194 + output 79 = totalTokens 18,277). So `ReportedUsage.input = usage.input + usage.cacheRead` and `cached = usage.cacheRead`. Pi computes `cost` from its own catalog (`totalFromProvider: false`). The OpenAI shape is confirmed in the first config A run.
+- **Reading the reported usage (lesson of incident I1).** Providers name cached tokens differently: OpenAI `usage.prompt_tokens_details.cached_tokens`, Gemini `usageMetadata.cachedContentTokenCount`. The plugin reads Pi's own usage object, not the raw provider fields, and maps it to `ReportedUsage` (`input` includes cached tokens). **Observed in the smoke test (2026-12-10, Gemini):** Pi's usage is `{input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost}`, and Pi's `input` **excludes** cached tokens (one call: input 4,004 + cacheRead 14,194 + output 79 = totalTokens 18,277). So `ReportedUsage.input = usage.input + usage.cacheRead` and `cached = usage.cacheRead`. Pi computes `cost` from its own catalog (`totalFromProvider: false`). The OpenAI shape is confirmed in the first config A run.
   - **Test:** a recorded usage object from **each** provider goes through the mapping. The mapped cached count must be non-zero where the provider reported cache hits.
   - **Warning:** a call with a prefix above `min_cacheable` on a warm model that reports 0 cached tokens is flagged in its trace record (`usage_warning: no_cache_hit`). A wrong mapping then shows up in the traces instead of silently inflating cost.
 - **Check:** every record has both the estimate and the reported usage. `scripts/estimate_vs_actual.py` reports the error distribution.
@@ -225,7 +235,7 @@ For prefix `P` tokens:
   3. The newest ~20K tokens are kept.
   4. The next request starts with a **new prefix** (system + summary + kept messages).
 - **Compaction is treated as a cache reset.** On `session_compact`, every model is marked cold. The next record carries `cache_reset: compaction`, and that request is a cheap moment to switch.
-- **Context-window trap:** Pi checks the limits of the model each request is routed to, and **compacts first** if that model's window is too small (Pi virtual models). Switching a long session from Gemini (1M) to `gpt-5.4` (272K) therefore forces a compaction, losing detail and resetting the cache. Rule `no_switch.window`: no switch to a model whose window is below `P + 16,384`, unless a floor requires it. In that case the record notes the forced compaction.
+- **Context-window trap:** Pi checks the limits of the model each request is routed to, and **compacts first** if that model's window is too small (Pi virtual models). With the Google-only pool (§3) all three models hold 1M tokens, so this cannot happen in our runs; the rule stays for pools with smaller windows. Rule `no_switch.window`: no switch to a model whose window is below `P + 16,384`, unless a floor requires it. In that case the record notes the forced compaction.
 - **Check:**
   - A grep of `plugin/` finds no handler on those hooks that returns a value.
   - A trace from a compacted session shows the reset.
@@ -266,7 +276,7 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 
 ### R7. The engineer can see and stop it
 
-- **Decision record:** one line per decision, also shown as a notification in interactive mode. Example: `call 12 · gpt-5.4 → gemini-3.8-flash · rule step_down.clean_calls · stay $0.015 vs switch $0.045, pays back in 3 calls · lost: thinking, cache`.
+- **Decision record:** one line per decision, also shown as a notification in interactive mode. Example: `call 12 · gemini-3.8-flash → gemini-3.5-flash-lite · rule step_down.clean_calls · stay $0.0045 vs switch $0.018, pays back in 3 calls · lost: thinking, cache`.
 - **`/route`:** the last 5 decisions in plain words: which model, why, and what staying would have cost.
 - **Receipt** at `agent_settled`. It is printed and saved as `receipt.json` in the session dir, which goes to `runs/` for Best. It holds:
   - model mix (calls and tokens per model)
@@ -274,9 +284,9 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
   - cache hit rate
   - switches
   - median latency against the target
-  - **"Estimated cost if pinned to gpt-5.4 (config A): $X — estimate"**
+  - **"Estimated cost if pinned to gemini-3.8-flash (config A): $X — estimate"**
 - **Off switch:**
-  - `/route off` pins the session to `off_model` (`openai/gpt-5.4`, default effort, config A's model), and `route()` becomes a pass-through
+  - `/route off` pins the session to `off_model` (`google/gemini-3.8-flash`, default effort, config A's model), and `route()` becomes a pass-through
   - `ROUTER_OFF=1` does the same for a whole run
   - `/route on` resumes
 - **Check:** command tests. The receipt values recomputed from the session file must match.
@@ -313,8 +323,8 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 
 | Config | Harbor agent | Model |
 |---|---|---|
-| **A** | `pi` | `openai/gpt-5.4`, default effort. This is what Copperline runs today: "one frontier model at its default effort" |
-| **B** | `pi` | `google/gemini-3.5-flash-lite` |
+| **A** | `pi` | `google/gemini-3.8-flash`, default effort: the strongest model in our pool. Copperline runs "one frontier model at its default effort"; ours is not frontier (§3.1) |
+| **B** | `pi` | `google/gemini-2.5-flash-lite` |
 | **Best** | `harbor_adapter.routed_pi:RoutedPi` | `routed-harness/auto`, with the engine named in README |
 
 - **Held-out:** `HELDOUT.md` is committed unchanged. `RESULTS.md` reports only those ids, for all three configs.
@@ -340,7 +350,7 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 - **Before the first run:** at least 30 GB of free disk (prune old Docker images if needed).
 - **Gemini runs on the free tier (decided 2026-12-10, no billing).** The smoke test hit 15 requests/min for `gemini-3.5-flash-lite`. Pi retries 503 "overloaded" errors but stops on 429 "quota exceeded", so the limit must be avoided, not retried. Plan:
   - **Throttle:** a small wait before each Gemini request keeps calls under the per-minute limit (target 12/min, one call every 5 s). It only waits: it changes nothing in the request (R5). Each wait is logged, and median latency per LLM call is measured from the moment the request is sent, so waiting does not count as model latency. Wall-clock time per task includes the waits, and `RESULTS.md` says so.
-  - **Same throttle for B and Best**, so the two are comparable. A (OpenAI) has no throttle.
+  - **Same throttle for A, B and Best** (all Gemini since §3 changed), so they stay comparable. Open for slice 5f: A and B use Harbor's built-in `pi` agent, which cannot load our plugin. Options: Pi's provider-level retry (`retry.provider.maxRetries`, which waits the server's `retryDelay` on a 429), or running A and B through our adapter with routing off and the model pinned. Whichever is used is stated in `RESULTS.md`.
   - **Daily limit:** before the held-out runs, check the free-tier requests-per-day for both Gemini models (AI Studio rate-limit page) against calls per task × held-out tasks × 2 configs.
   - **If a run still hits 429**, the task counts as failed, and `RESULTS.md` and `FAILURES.md` list it as a rate-limit failure, not a model failure.
   - **Cost** is reported at list prices (what it would cost on a paid key), labelled as such; the amount actually paid for Gemini is $0.
@@ -350,7 +360,6 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 1. **Smoke test:** config B on one small tuning task through Harbor. It proves that Docker, Harbor and Pi work on this machine, measures time and memory per task, and records one real usage object for the R3 mapping test. Needs the user's approval (live API cost).
    - **Done 2026-12-10** (`runs/smoke/smoke-B-3`, task `BerriAI__litellm-14715`, reward 0, $0.023). Working command:
      `harbor run -d swe-rebench/swe-rebench-leaderboard -a pi -m google/gemini-3.5-flash-lite --api-key-name GEMINI_API_KEY --ak version=1.8.0 --ak max_turns=40 --agent-setup-timeout-multiplier 3 -n 1 --env-file .env --yes`
-     (OpenAI models: `-m openai/<model>`; Harbor picks `OPENAI_API_KEY` itself.)
    - **Findings:** (1) Pi's provider for Gemini is `google`; `gemini/…` fails with "Unknown provider". (2) Installing Pi in each task container took **9 min 16 s**, longer than Harbor's 6-minute default, and it repeats for every task and config; the agent itself ran 40 s, the tests 1.5 min. (3) The Gemini key is on the **free tier (15 requests/min for flash-lite)**: Pi made 16 calls in 40 s, got HTTP 429 and stopped. B and Best cannot be measured fairly on the free tier.
 2. **Slice 5, wire into Pi:** R1, R2, R3, R5, R6, R7 and R8 run inside a Pi session.
 3. **Slice 6, sub-tasks:** R4.
@@ -454,7 +463,7 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | Q1 | Harbor may reject the model name `routed-harness/auto` | Test on the first Harbor run; if rejected, the adapter passes `--model` itself |
 | Q2 | The OpenRouter key may not reach the task container | The adapter forwards `OPENROUTER_API_KEY` for Best |
 | Q3 | YAML parsing inside the plugin | **Resolved (v1.2):** Pi extensions cannot import Pi's own `yaml`. The plugin has its own `package.json` pinning `yaml` 2.9.0 (ISC, no dependencies, no install scripts); `npm ci` installs it locally, and the Harbor adapter uploads it with the plugin |
-| Q4 | OpenAI cache retention for our org (`in_memory` vs. `24h`) | Observe from `cached_tokens` across idle gaps; set the TTL in `pricing.json` |
+| Q4 | ~~OpenAI cache retention for our org~~ moot since the Google-only pool (§3); Gemini implicit-cache lifetime is still observed | Observe from `cached_tokens` across idle gaps; set the TTL in `pricing.json` |
 | Q5 | Gemini caching starts at 4,096 tokens | The estimator treats shorter prefixes as uncached |
 | Q6 | R6 thresholds and `expected_calls_per_task` | Set from tuning runs only; documented in `POLICY.md` |
 | Q7 | Disk is 43 GB free, against a ~30 GB budget | Prune Docker images between batches |
@@ -487,3 +496,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.3 | 2026-12-09 | Signals (R6) built: settings in `policy.yaml` under `signals` with weights; S1 excludes normal non-zero answers (lesson of incident I2); S3 uses the file as the region; S4 counts calls without a successful edit or a drop in failing tests |
 | 1.4 | 2026-12-09 | Engines (R2) built: `plugin/features.ts`, `plugin/engines/` (`rules`, `jev`). The Jev call cap is an engine setting (6), not a policy key; Jev is asked again when the number of active warning-signal types changes. The rules checklist and Jev's question are listed in the engine files |
 | 1.5 | 2026-12-10 | Added §6.1 run limits and §6.2 build order (smoke test first; A and B start as soon as the held-out list arrives). R3: the usage mapping is tested with recorded usage from both providers, and a warm call with 0 cached tokens is flagged (lesson of incident I1). Smoke-test findings recorded (Pi `input` excludes cached tokens; 9-minute Pi install per task; Gemini free tier). Gemini stays on the free tier: throttle plan in §6.1 |
+| 1.6 | 2026-12-10 | **Model pool changed to Google only, free tier** (user decision: no OpenAI or OpenRouter billing): strong `gemini-3.8-flash`, mid `gemini-3.5-flash-lite`, cheap `gemini-2.5-flash-lite`. Deviations from the brief listed in §3.1. Config A and B models, `off_model` and examples updated |

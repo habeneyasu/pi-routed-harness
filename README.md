@@ -16,3 +16,8 @@ Work in progress. The design is fixed in [SPEC.md](SPEC.md). The plugin itself i
 
 ## Platform
 Pi `@earendil-works/pi-coding-agent` 1.8.0 · Harbor 0.28.0 · Docker. API keys are read from a local `.env` file, which is never committed.
+
+## Model pool
+All three models are Google Gemini models on the free API tier: `gemini-3.8-flash` (strong, configuration A), `gemini-3.5-flash-lite` (mid) and `gemini-2.5-flash-lite` (cheap, configuration B). Costs are reported at list prices and labelled; nothing is actually paid.
+
+**Known deviations from the brief:** one provider instead of two, and configuration A is the strongest model in this pool rather than a frontier model. Both follow from running without a paid API. The reasons and their effect on the results are in [SPEC.md §3.1](SPEC.md).
