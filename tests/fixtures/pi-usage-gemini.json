@@ -1,0 +1,60 @@
+{
+  "source": "Smoke test 2026-12-10 (runs/smoke/smoke-B-3, task BerriAI__litellm-14715), Pi 1.8.0 --mode json, message_end events of assistant messages. Usage copied unchanged; cost fields dropped.",
+  "records": [
+    {
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "api": "google-generative-ai",
+      "stopReason": "toolUse",
+      "usage": {
+        "input": 1994,
+        "output": 51,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 25,
+        "totalTokens": 2045
+      }
+    },
+    {
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "api": "google-generative-ai",
+      "stopReason": "toolUse",
+      "usage": {
+        "input": 3433,
+        "output": 68,
+        "cacheRead": 4051,
+        "cacheWrite": 0,
+        "reasoning": 29,
+        "totalTokens": 7552
+      }
+    },
+    {
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "api": "google-generative-ai",
+      "stopReason": "toolUse",
+      "usage": {
+        "input": 3948,
+        "output": 170,
+        "cacheRead": 6088,
+        "cacheWrite": 0,
+        "reasoning": 107,
+        "totalTokens": 10206
+      }
+    },
+    {
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "api": "google-generative-ai",
+      "stopReason": "error",
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 0
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.6, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.7, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -201,8 +201,12 @@ For prefix `P` tokens:
 - **Logged before the call:** `stay_next`, `switch_next`, `payback`, `remaining`, `ttl_used`, `warm` flags.
 - **Logged after the call:** the provider's reported cached and uncached input and output tokens, plus `estimate_error = actual_cost − estimate`. Note that OpenAI rounds `cached_tokens` down to multiples of 128.
 - **Reading the reported usage (lesson of incident I1).** Providers name cached tokens differently: OpenAI `usage.prompt_tokens_details.cached_tokens`, Gemini `usageMetadata.cachedContentTokenCount`. The plugin reads Pi's own usage object, not the raw provider fields, and maps it to `ReportedUsage` (`input` includes cached tokens). **Observed in the smoke test (2026-12-10, Gemini):** Pi's usage is `{input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost}`, and Pi's `input` **excludes** cached tokens (one call: input 4,004 + cacheRead 14,194 + output 79 = totalTokens 18,277). So `ReportedUsage.input = usage.input + usage.cacheRead` and `cached = usage.cacheRead`. Pi computes `cost` from its own catalog (`totalFromProvider: false`). The OpenAI shape is confirmed in the first config A run.
-  - **Test:** a recorded usage object from **each** provider goes through the mapping. The mapped cached count must be non-zero where the provider reported cache hits.
-  - **Warning:** a call with a prefix above `min_cacheable` on a warm model that reports 0 cached tokens is flagged in its trace record (`usage_warning: no_cache_hit`). A wrong mapping then shows up in the traces instead of silently inflating cost.
+  - **Built (slice 5a):** `plugin/usage.ts` (`mapPiUsage`, `cacheHitWarning`).
+  - **Test:** `tests/usage.test.ts` runs real usage records from the smoke test (`tests/fixtures/pi-usage-gemini.json`: no cache hit, two cache hits, one failed call) through the mapping. The mapped cached count must be non-zero where Gemini reported cache hits, and input + output must equal Pi's total. With the Google-only pool (§3) there is one provider to record.
+  - **Warnings,** written to the call's trace record (`usage_warnings`), so a wrong mapping shows up instead of silently inflating cost:
+    - `no_cache_hit`: the model was warm and the prefix above `min_cacheable` (`isWarm`), but the call reported 0 cached tokens.
+    - `usage_total_mismatch`: input + output + cacheRead + cacheWrite differs from Pi's `totalTokens`, so Pi's convention may have changed.
+    - `usage_field_missing`: a count was missing or not a number (for example a renamed field) and was read as 0.
 - **Check:** every record has both the estimate and the reported usage. `scripts/estimate_vs_actual.py` reports the error distribution.
 
 ### R4. Two routing levels
@@ -497,3 +501,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.4 | 2026-12-09 | Engines (R2) built: `plugin/features.ts`, `plugin/engines/` (`rules`, `jev`). The Jev call cap is an engine setting (6), not a policy key; Jev is asked again when the number of active warning-signal types changes. The rules checklist and Jev's question are listed in the engine files |
 | 1.5 | 2026-12-10 | Added §6.1 run limits and §6.2 build order (smoke test first; A and B start as soon as the held-out list arrives). R3: the usage mapping is tested with recorded usage from both providers, and a warm call with 0 cached tokens is flagged (lesson of incident I1). Smoke-test findings recorded (Pi `input` excludes cached tokens; 9-minute Pi install per task; Gemini free tier). Gemini stays on the free tier: throttle plan in §6.1 |
 | 1.6 | 2026-12-10 | **Model pool changed to Google only, free tier** (user decision: no OpenAI or OpenRouter billing): strong `gemini-3.8-flash`, mid `gemini-3.5-flash-lite`, cheap `gemini-2.5-flash-lite`. Deviations from the brief listed in §3.1. Config A and B models, `off_model` and examples updated |
+| 1.7 | 2026-12-10 | Slice 5a built: usage mapping (`plugin/usage.ts`) with three trace warnings, tested on recorded smoke-test usage |
