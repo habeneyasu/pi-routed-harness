@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.4, frozen 2026-12-08, amended 2026-12-09. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.5, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -190,6 +190,9 @@ For prefix `P` tokens:
 - **Effort changes are cache-breaking.** OpenAI documents that changing `reasoning.effort` can change the prefix, and Gemini that changing `thinking_level` invalidates it. We confirm or refute this from our logs (brief question: "is changing effort cheaper than changing model?").
 - **Logged before the call:** `stay_next`, `switch_next`, `payback`, `remaining`, `ttl_used`, `warm` flags.
 - **Logged after the call:** the provider's reported cached and uncached input and output tokens, plus `estimate_error = actual_cost − estimate`. Note that OpenAI rounds `cached_tokens` down to multiples of 128.
+- **Reading the reported usage (lesson of incident I1).** The two providers name cached tokens differently: OpenAI `usage.prompt_tokens_details.cached_tokens`, Gemini `usageMetadata.cachedContentTokenCount`. The plugin reads Pi's own usage object, not the raw provider fields, and maps it to `ReportedUsage` (`input` includes cached tokens). **Observed in the smoke test (2026-12-10, Gemini):** Pi's usage is `{input, output, cacheRead, cacheWrite, reasoning, totalTokens, cost}`, and Pi's `input` **excludes** cached tokens (one call: input 4,004 + cacheRead 14,194 + output 79 = totalTokens 18,277). So `ReportedUsage.input = usage.input + usage.cacheRead` and `cached = usage.cacheRead`. Pi computes `cost` from its own catalog (`totalFromProvider: false`). The OpenAI shape is confirmed in the first config A run.
+  - **Test:** a recorded usage object from **each** provider goes through the mapping. The mapped cached count must be non-zero where the provider reported cache hits.
+  - **Warning:** a call with a prefix above `min_cacheable` on a warm model that reports 0 cached tokens is flagged in its trace record (`usage_warning: no_cache_hit`). A wrong mapping then shows up in the traces instead of silently inflating cost.
 - **Check:** every record has both the estimate and the reported usage. `scripts/estimate_vs_actual.py` reports the error distribution.
 
 ### R4. Two routing levels
@@ -327,6 +330,34 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
   All are computed by `scripts/results.py` from `runs/` and `traces/` only.
 - **Honesty rules:** a number with no file behind it is not reported. `RESULTS.md` states where Best did worse than A.
 
+### 6.1 Run limits
+
+- **One task at a time.** The machine has 15 GB of memory and each task needs Docker with at least 4 GB.
+- **A time limit on every task**, set through Harbor's per-task timeout.
+- **The policy's cost ceiling is on in every Best run.**
+- **Each held-out config runs once.** Best is rerun only if the plugin changes, and the rerun replaces the old run in `runs/`.
+- **Tuning uses 3–5 tasks**, not dozens.
+- **Before the first run:** at least 30 GB of free disk (prune old Docker images if needed).
+- **Gemini runs on the free tier (decided 2026-12-10, no billing).** The smoke test hit 15 requests/min for `gemini-3.5-flash-lite`. Pi retries 503 "overloaded" errors but stops on 429 "quota exceeded", so the limit must be avoided, not retried. Plan:
+  - **Throttle:** a small wait before each Gemini request keeps calls under the per-minute limit (target 12/min, one call every 5 s). It only waits: it changes nothing in the request (R5). Each wait is logged, and median latency per LLM call is measured from the moment the request is sent, so waiting does not count as model latency. Wall-clock time per task includes the waits, and `RESULTS.md` says so.
+  - **Same throttle for B and Best**, so the two are comparable. A (OpenAI) has no throttle.
+  - **Daily limit:** before the held-out runs, check the free-tier requests-per-day for both Gemini models (AI Studio rate-limit page) against calls per task × held-out tasks × 2 configs.
+  - **If a run still hits 429**, the task counts as failed, and `RESULTS.md` and `FAILURES.md` list it as a rate-limit failure, not a model failure.
+  - **Cost** is reported at list prices (what it would cost on a paid key), labelled as such; the amount actually paid for Gemini is $0.
+
+### 6.2 Build order
+
+1. **Smoke test:** config B on one small tuning task through Harbor. It proves that Docker, Harbor and Pi work on this machine, measures time and memory per task, and records one real usage object for the R3 mapping test. Needs the user's approval (live API cost).
+   - **Done 2026-12-10** (`runs/smoke/smoke-B-3`, task `BerriAI__litellm-14715`, reward 0, $0.023). Working command:
+     `harbor run -d swe-rebench/swe-rebench-leaderboard -a pi -m google/gemini-3.5-flash-lite --api-key-name GEMINI_API_KEY --ak version=1.8.0 --ak max_turns=40 --agent-setup-timeout-multiplier 3 -n 1 --env-file .env --yes`
+     (OpenAI models: `-m openai/<model>`; Harbor picks `OPENAI_API_KEY` itself.)
+   - **Findings:** (1) Pi's provider for Gemini is `google`; `gemini/…` fails with "Unknown provider". (2) Installing Pi in each task container took **9 min 16 s**, longer than Harbor's 6-minute default, and it repeats for every task and config; the agent itself ran 40 s, the tests 1.5 min. (3) The Gemini key is on the **free tier (15 requests/min for flash-lite)**: Pi made 16 calls in 40 s, got HTTP 429 and stopped. B and Best cannot be measured fairly on the free tier.
+2. **Slice 5, wire into Pi:** R1, R2, R3, R5, R6, R7 and R8 run inside a Pi session.
+3. **Slice 6, sub-tasks:** R4.
+4. **When the held-out list arrives (Friday):** commit `HELDOUT.md` unchanged and start A and B straight away. They do not need the plugin, so they run while slices 6–7 are built.
+5. **Slice 7, live checks:** R9 and the Jev engine. Each needs the user's approval.
+6. **Best runs**, then `RESULTS.md`, `DESIGN.md`, `CLAIMS.md` and `FAILURES.md`.
+
 ---
 
 ## 7. Interim (Wednesday 2026-12-09, 20:00 UTC)
@@ -455,3 +486,4 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.2 | 2026-12-09 | Q3 resolved (yaml as a plugin dependency). Policy rule ids fixed in `POLICY.md`, adding `engine.advice`, `stay.same_tier`, `no_switch.not_clean` and `direct.tier`; rule `no_switch.min_confidence` renamed `no_switch.low_confidence` and setting `step_down.clean_calls` renamed `min_clean_calls`, so no rule id doubles as a setting. Clarified: mid-task moves *up* come from signals or floors; engine advice to go up fails the payback test, as R3 implies. Effort-only changes are made only by the latency rule |
 | 1.3 | 2026-12-09 | Signals (R6) built: settings in `policy.yaml` under `signals` with weights; S1 excludes normal non-zero answers (lesson of incident I2); S3 uses the file as the region; S4 counts calls without a successful edit or a drop in failing tests |
 | 1.4 | 2026-12-09 | Engines (R2) built: `plugin/features.ts`, `plugin/engines/` (`rules`, `jev`). The Jev call cap is an engine setting (6), not a policy key; Jev is asked again when the number of active warning-signal types changes. The rules checklist and Jev's question are listed in the engine files |
+| 1.5 | 2026-12-10 | Added §6.1 run limits and §6.2 build order (smoke test first; A and B start as soon as the held-out list arrives). R3: the usage mapping is tested with recorded usage from both providers, and a warm call with 0 cached tokens is flagged (lesson of incident I1). Smoke-test findings recorded (Pi `input` excludes cached tokens; 9-minute Pi install per task; Gemini free tier). Gemini stays on the free tier: throttle plan in §6.1 |

@@ -278,9 +278,9 @@ export function decide(policy: Policy, input: PolicyInput): Decision {
 		floorForced = rank(floor.tier) > rank(currentTier);
 	}
 
-	// 5. Latency: lower the effort when calls run slow and nothing demands strength.
+	// 5. Latency: lower the effort when calls run slow and nothing demands strength (no step-up, no active floor).
 	const med = median(input.recentLatenciesS.slice(-5));
-	if (med !== undefined && med > policy.latency_target_s_per_call && !stepUp && !floorForced) {
+	if (med !== undefined && med > policy.latency_target_s_per_call && !stepUp && !floor) {
 		effort = lowerEffort(current.effort === "default" ? effort : current.effort);
 		notes.push(`median latency ${med.toFixed(1)}s > target ${policy.latency_target_s_per_call}s`);
 		if (target === currentTier) rule = "latency.reduce_effort";

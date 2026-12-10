@@ -19,15 +19,15 @@ This page explains, in plain words, how the router picks a model for each step o
 |---|---|
 | `no_switch.off` | **Routing off.** With `/route off` or `ROUTER_OFF=1`, every call uses `openai/gpt-5.4`, the same single model as configuration A. |
 | `direct.tier` | **Summaries.** When Pi summarises a long conversation (compaction), the summary is written by the `mid` model, or by `strong` if sensitive code is involved. |
-| `direct.window_fit` | **Summaries must fit.** If that model cannot hold the conversation, the cheapest model that can hold it writes the summary instead. |
+| `direct.window_fit` | **Summaries must fit.** If that model cannot hold the conversation, the cheapest model that can hold it writes the summary instead, even if that is below a floor (the only exception to floors: `openai/gpt-5.4` holds 272K tokens, the Gemini models 1M). If no model can hold it, the cheapest model is used. |
 | `no_switch.sticky_retry` | **Retries stay put.** A failed call is retried on the same model, unless the error says the conversation was too long or the provider was overloaded. |
-| `engine.advice` | **The engine's advice** is the starting point, and on the first call of a task it is taken as given (raised to any floor). |
+| `engine.advice` | **The engine's advice** is the starting point, and on the first call of a task it is taken as given (raised to any floor). Advice naming a model that is not in the list above is ignored: the router keeps the current tier (`mid` on the first call). |
 | `step_up.signals` | **Step up on trouble.** When warning signals add up to a score of 3 or more, from at least 2 different kinds (failed commands, failing tests, the same code edited again and again, no progress), the router moves up one tier. |
 | `step_down.clean_calls` | **Step down when calm.** After 6 calls in a row with no warning signals, the router may move down one tier, never more at once. |
 | `no_switch.not_clean` | **Not calm yet.** If the engine suggests a cheaper tier before those 6 clean calls, the router stays. |
 | `ceiling.reached` | **Spending limit ($3 per task).** Once a task has spent $3, the router stops stepping up and moves to the cheapest tier allowed. The task is never stopped. |
-| `floor.payments`, `floor.auth` | **Sensitive code gets the strong model.** As soon as the task touches `payments/` or `auth/`, or the task text names them, the strong model is used. Nothing (not the engine, not the task text, not the spending limit) can push below this floor. Floors are approved by Security. |
-| `latency.reduce_effort` | **Too slow.** If the typical (median) call over the last 5 takes longer than 25 seconds, and no floor or step-up is active, the reasoning effort is lowered one level. |
+| `floor.payments`, `floor.auth` | **Sensitive code gets the strong model.** As soon as the task touches `payments/` or `auth/`, or the task text names the folder with its slash (`payments/`, `auth/`; the plain word "payments" does not count), the strong model is used. Nothing (not the engine, not the task text, not the spending limit) can push below this floor; the one exception is a summary too long for the strong model (`direct.window_fit`). Floors are approved by Security. |
+| `latency.reduce_effort` | **Too slow.** If the typical (median) call over the last 5 takes longer than 25 seconds, and no floor or step-up is active, the reasoning effort is lowered one level. On sensitive code (a floor) the effort is never lowered. |
 | `stay.same_tier` | **Nothing to change.** The decision matches the current model and effort. |
 
 ### Warning signals
@@ -50,7 +50,7 @@ Even when a rule above suggests a different model, the router stays where it is 
 | `no_switch.cooldown` | Fewer than 4 calls have passed since the last switch. This stops flip-flopping. |
 | `no_switch.window` | The new model cannot hold the conversation, so switching would force Pi to summarise it and lose detail. |
 | `no_switch.low_confidence` | The engine is less than 60% confident. |
-| `no_switch.payback` | Switching would cost more now (the new model has to read the whole conversation at full price) than it would save in the calls left. |
+| `no_switch.payback` | Switching would cost more now (the new model has to read the whole conversation at full price) than it would save in the calls left. The router assumes a task makes about 30 calls (`expected_calls_per_task`) and counts the calls left from that. |
 
 **A floor overrides all four.** When a switch is forced into a model that cannot hold the conversation, the record says so ("forced compaction").
 
@@ -61,7 +61,7 @@ The current model has the conversation "cached", so re-reading it is cheap, at 1
 
 So the router moves **down** for money, and **up** only for a reason: warning signals or a floor.
 
-**Effort changes** also reset the cache, according to OpenAI's and Google's documentation, so the router changes effort only for the latency rule.
+**Effort changes** also reset the cache, according to OpenAI's and Google's documentation. So the router never changes effort on its own, except through the latency rule. When it switches model, the new model may get a different effort too, because the cache is lost anyway.
 
 ## Changing this policy
 - Edit `plugin/policy.yaml`, raise `version`, and replay past traces to see what would have changed before merging.

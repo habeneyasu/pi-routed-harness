@@ -12,3 +12,6 @@ copperline-upload.zip
 
 # Local screenshots (platform notes, not for the repo)
 /*.png
+
+# Practice runs (held-out A, B and Best only belong in runs/)
+runs/smoke/
