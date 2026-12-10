@@ -1,13 +1,15 @@
-# Routing policy (v1.0)
+# Routing policy (v1.1)
 
 This page explains, in plain words, how the router picks a model for each step of a coding task. The rules live in one file, [`plugin/policy.yaml`](plugin/policy.yaml). Each rule below shows the **rule id** that appears in the decision records and traces, so any decision can be traced back to a sentence on this page.
 
 ## The three tiers
 | Tier | Model | Price (input / output, USD per 1M tokens) |
 |---|---|---|
-| cheap | `google/gemini-3.5-flash-lite` | 0.30 / 2.50 |
-| mid | `google/gemini-3.8-flash` | 0.75 / 3.75 |
-| strong | `openai/gpt-5.4` | 2.50 / 15.00 |
+| cheap | `google/gemini-2.5-flash-lite` | 0.10 / 0.40 |
+| mid | `google/gemini-3.5-flash-lite` | 0.30 / 2.50 |
+| strong | `google/gemini-3.8-flash` | 0.75 / 3.75 |
+
+All three are Google models on the Gemini free tier, so these are list prices; nothing is actually paid. Using one provider is a known deviation from the brief (see `SPEC.md` §3.1).
 
 ## Who decides
 1. An **engine** gives *advice*: a model, a reasoning effort and how confident it is.
@@ -17,9 +19,9 @@ This page explains, in plain words, how the router picks a model for each step o
 
 | Rule id | Plain-language rule |
 |---|---|
-| `no_switch.off` | **Routing off.** With `/route off` or `ROUTER_OFF=1`, every call uses `openai/gpt-5.4`, the same single model as configuration A. |
+| `no_switch.off` | **Routing off.** With `/route off` or `ROUTER_OFF=1`, every call uses `google/gemini-3.8-flash`, the same single model as configuration A. |
 | `direct.tier` | **Summaries.** When Pi summarises a long conversation (compaction), the summary is written by the `mid` model, or by `strong` if sensitive code is involved. |
-| `direct.window_fit` | **Summaries must fit.** If that model cannot hold the conversation, the cheapest model that can hold it writes the summary instead, even if that is below a floor (the only exception to floors: `openai/gpt-5.4` holds 272K tokens, the Gemini models 1M). If no model can hold it, the cheapest model is used. |
+| `direct.window_fit` | **Summaries must fit.** If that model cannot hold the conversation, the cheapest model that can hold it writes the summary instead, even if that is below a floor (the only exception to floors; with today's three models it cannot happen, since all hold 1M tokens). If no model can hold it, the cheapest model is used. |
 | `no_switch.sticky_retry` | **Retries stay put.** A failed call is retried on the same model, unless the error says the conversation was too long or the provider was overloaded. |
 | `engine.advice` | **The engine's advice** is the starting point, and on the first call of a task it is taken as given (raised to any floor). Advice naming a model that is not in the list above is ignored: the router keeps the current tier (`mid` on the first call). |
 | `step_up.signals` | **Step up on trouble.** When warning signals add up to a score of 3 or more, from at least 2 different kinds (failed commands, failing tests, the same code edited again and again, no progress), the router moves up one tier. |
@@ -56,8 +58,8 @@ Even when a rule above suggests a different model, the router stays where it is 
 
 ## Why moving up costs more than moving down
 The current model has the conversation "cached", so re-reading it is cheap, at 10% of the normal price. A new model must read everything at full price. On a 60,000-token conversation:
-- Moving from strong to cheap costs $0.018 once and saves about $0.013 on every later call.
-- Moving from cheap to strong costs $0.15 once and saves nothing per call.
+- Moving from strong to cheap costs $0.006 once and saves about $0.004 on every later call.
+- Moving from cheap to strong costs $0.045 once and saves nothing per call.
 
 So the router moves **down** for money, and **up** only for a reason: warning signals or a floor.
 

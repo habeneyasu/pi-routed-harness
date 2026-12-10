@@ -1,31 +1,25 @@
 {
-  "version": "2026-12-08",
+  "version": "2026-12-10",
   "unit": "USD per 1M tokens",
   "notes": [
-    "Prices from Pi 1.8.0's model catalog, checked against the provider pages on 2026-12-08 (see interim/SOURCES.md).",
-    "cache_write_multiplier: what a cold call pays for its prefix, as a multiple of the input price. 1.0 means no write premium (OpenAI <= GPT-5.5, Gemini). Anthropic would be 1.25.",
-    "ttl_s values are starting guesses until observed from reported cached tokens (SPEC Q4): OpenAI in_memory lasts ~5-10 min idle, 24h retention typically ~30 min; Gemini implicit caching is best-effort."
+    "Prices from Pi 1.8.0's model catalog (pi-ai google.json), matching OpenRouter's public model list on 2026-12-10. All models run on the Gemini free tier: these are list prices, not amounts paid (SPEC 3.1).",
+    "cache_write_multiplier: what a cold call pays for its prefix, as a multiple of the input price. 1.0 means no write premium (Gemini). Anthropic would be 1.25.",
+    "ttl_s values are starting guesses until observed from reported cached tokens (SPEC Q4): Gemini implicit caching is best-effort."
   ],
   "providers": {
-    "openai": { "ttl_s": 600, "min_cacheable_tokens": 1024 },
-    "google": { "ttl_s": 600, "min_cacheable_tokens": 4096 }
+    "google": {
+      "ttl_s": 600,
+      "min_cacheable_tokens": 4096
+    }
   },
   "models": {
-    "openai/gpt-5.4": {
-      "provider": "openai",
-      "input": 2.5,
-      "cached_read": 0.25,
-      "cache_write_multiplier": 1.0,
-      "output": 15,
-      "context_window": 272000
-    },
     "google/gemini-3.8-flash": {
       "provider": "google",
       "input": 0.75,
       "cached_read": 0.075,
       "cache_write_multiplier": 1.0,
       "output": 3.75,
-      "context_window": 1000000
+      "context_window": 1048576
     },
     "google/gemini-3.5-flash-lite": {
       "provider": "google",
@@ -33,7 +27,15 @@
       "cached_read": 0.03,
       "cache_write_multiplier": 1.0,
       "output": 2.5,
-      "context_window": 1000000
+      "context_window": 1048576
+    },
+    "google/gemini-2.5-flash-lite": {
+      "provider": "google",
+      "input": 0.1,
+      "cached_read": 0.01,
+      "cache_write_multiplier": 1.0,
+      "output": 0.4,
+      "context_window": 1048576
     }
   }
 }
