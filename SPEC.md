@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.11, frozen 2026-12-08, amended 2026-12-11. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.14, frozen 2026-12-08, amended 2026-12-11. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -65,6 +65,7 @@ Follows the tutors' "Free API keys menu" (8 Dec 2026): two models from two diffe
 | Config A = "what the client actually runs" (one frontier model) | A = Nemotron 3 Ultra, the strongest model in **our** pool, not a frontier model | $0 rule: only free routes | Savings against A are savings against a mid-priced model, smaller than against a frontier model. `RESULTS.md` says so |
 | Costs "at the prices you paid" | Reference prices, labelled; $0 actually paid | Free routes | Figures show what the same runs would cost on a paid key |
 | (Implicit) unthrottled runs | Calls are spaced and retried to stay under free limits (§6.1) | Pi stops on HTTP 429 | Wall-clock time per task includes the waits; median latency per call does not |
+| A and B are `pi` with one model | A and B run through `RoutedPi` pinned to one model (`--ak pin=`) | The plugin's spacing is the only way to stay under free limits inside Pi; plain `pi` stops at the first 429 | Same model and effort for the whole task, same limits as Best. The plugin also writes a trace for A and B (`no_switch.pinned` on every call) |
 | (Implicit) enough calls for every held-out task | OpenRouter `:free` allows about 50 requests a day without bought credits (tutors' PDF; OpenRouter limits page) | $0 rule | Config A, and Best's `strong` calls, may cover fewer held-out tasks per day. Any task not run is listed in `RESULTS.md`, not dropped silently |
 
 ---
@@ -328,9 +329,11 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 
 | Config | Harbor agent | Model |
 |---|---|---|
-| **A** | `pi` | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, default effort: the strongest model in our pool. Copperline runs "one frontier model at its default effort"; ours is not frontier (§3.1) |
-| **B** | `pi` | `google/gemini-2.5-flash-lite` |
-| **Best** | `harbor_adapter.routed_pi:RoutedPi` | `routed-harness/auto`, with the engine named in README |
+| **A** | `harbor_adapter.routed_pi:RoutedPi` with `--ak pin=openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` (model `routed-harness/auto`) | Nemotron 3 Ultra `:free`, default effort, no routing: the strongest model in our pool. Copperline runs "one frontier model at its default effort"; ours is not frontier (§3.1) |
+| **B** | `harbor_adapter.routed_pi:RoutedPi` with `--ak pin=google/gemini-2.5-flash-lite` (model `routed-harness/auto`) | Gemini 2.5 Flash-Lite, default effort, no routing |
+| **Best** | `harbor_adapter.routed_pi:RoutedPi` with `--ak engine=rules` | `routed-harness/auto`, with the engine named in README |
+
+A and B are pinned (rule `no_switch.pinned`): one model, the engine is not asked, nothing switches. They use RoutedPi instead of Harbor's plain `pi` only so that the same free-tier spacing (§6.1) applies to all three configs. Plain `pi` stops at Google's 15 requests/min (smoke-B-3, smoke-best-2).
 
 - **Held-out:** `HELDOUT.md` is committed unchanged. `RESULTS.md` reports only those ids, for all three configs.
 - **Tuning:** our own SWE-rebench ids. Once the held-out list arrives on Friday, any overlap is removed. Tuning results stay out of `RESULTS.md`.
@@ -373,7 +376,7 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 
 1. **Smoke test:** config B on one small tuning task through Harbor. It proves that Docker, Harbor and Pi work on this machine, measures time and memory per task, and records one real usage object for the R3 mapping test. Needs the user's approval (live API cost).
    - **Done 2026-12-10** (`runs/smoke/smoke-B-3`, task `BerriAI__litellm-14715`, reward 0, $0.023). Working command:
-     `harbor run -d swe-rebench/swe-rebench-leaderboard -a pi -m google/gemini-3.5-flash-lite --api-key-name GEMINI_API_KEY --ak version=1.8.0 --ak max_turns=40 --agent-setup-timeout-multiplier 3 -n 1 --env-file .env --yes`
+     `harbor run -d swe-rebench/swe-rebench-leaderboard -a pi -m google/gemini-3.5-flash-lite --api-key-name GEMINI_API_KEY --ak version=1.8.0 --ak max_turns=40 --agent-setup-timeout-multiplier 3 -n 1 -l 1 --env-file .env --yes`
    - **Findings:** (1) Pi's provider for Gemini is `google`; `gemini/…` fails with "Unknown provider". (2) Installing Pi in each task container took **9 min 16 s**, longer than Harbor's 6-minute default, and it repeats for every task and config; the agent itself ran 40 s, the tests 1.5 min. (3) The Gemini key is on the **free tier (15 requests/min for flash-lite)**: Pi made 16 calls in 40 s, got HTTP 429 and stopped. B and Best cannot be measured fairly on the free tier.
 2. **Two-provider check (tutor checklist, needs approval):** one real Pi request (about 33K tokens) and one finished tool call on each model; record reported usage and dashboard limits.
    - **Done 2026-12-11** (`runs/smoke/two-provider-check/`, plain Pi 1.8.0, no plugin; a synthetic filler document plus `notes.txt`, so no project data was sent). Both models took a full first request, finished a `read` tool call, answered correctly and reported usage:
@@ -525,3 +528,6 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.9 | 2026-12-10 | Slice 5c built: `plugin/router.ts` and the Pi wiring in `index.ts` (virtual model, tool_result, message_end, session_compact, agent_settled). Settings by env: `ROUTER_ENGINE`, `ROUTER_OFF`, `ROUTER_TASK_ID`. Checked offline in Pi 1.8.0: the plugin loads, `routed-harness/auto` is listed, and a request with no network writes a valid trace. **Found:** Pi's Jev classifier is `typesafe/jev-latest` and needs TypeSafe credentials, not OpenRouter; without them the `jev` engine always falls back to rules (open, see R2) |
 | 1.10 | 2026-12-11 | **Model pool changed to two providers, all free** (tutors' "Free API keys menu"): strong / config A = Nemotron 3 Ultra via OpenRouter `:free`, cheap / config B = Gemini 2.5 Flash-Lite via Google; mid unchanged. Gap 5.0× input, 5.4× output at Pi's prices (checked 2026-12-11). One-provider deviation removed; OpenRouter daily cap added to §3.1. §6.1: 413 / 429 / 503 handling and key aliases for slice 5f; two-provider check added to §6.2 |
 | 1.11 | 2026-12-11 | Two-provider check done (§6.2 step 2): both models pass a full ~33K-token first request with a finished tool call; usage and cache reads recorded; reference spend computed from `pricing.json`, not Pi's `cost` |
+| 1.12 | 2026-12-11 | Tuning run `runs/smoke/smoke-best-1` (Best, 7 tasks, all reward 0; stopped by hand, `-n` is concurrency, `-l` is the task limit, §6.2 command fixed). Plugin loads and traces in Harbor; cheap model chatted without tools on 3 tasks; one Nemotron task used 41 of ~50 daily OpenRouter calls. Policy 1.3 adds `opening_floor` (`mid` until the first successful edit, rule `floor.opening`). `RoutedPi` forwards both provider keys, `ROUTER_TASK_ID` and `--ak engine=rules\|jev` |
+| 1.13 | 2026-12-11 | Tuning run `smoke-best-2` (copier, 1 task): with the opening floor `mid` used tools (13 calls), then hit Google's 15 requests/min per model (429) and Pi stopped. Slice 5f, part 1: request spacing in `plugin/ratelimit.ts` (policy 1.4 `rate_limits_per_minute`: google 14, openrouter 18), traced as `wait_ms`, latency measured after the wait. A and B now run through `RoutedPi` with `--ak pin=` (rule `no_switch.pinned`, §3.1 deviation). Pinned runs report the pinned model's context window. 429 retry and provider failover (413/429/503 table) are not built |
+| 1.14 | 2026-12-11 | Tuning run `smoke-best-3` (copier): spacing waited once (37.5 s at call 17); the model made 6 edits, then hit Google's second free-tier limit, 250K input tokens per model per minute (cached included), at call 27. Policy 1.5 adds `token_limits_per_minute` (google 230K): the limiter also sums the estimated prompt size of the last minute's requests |

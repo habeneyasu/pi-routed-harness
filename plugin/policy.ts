@@ -32,6 +32,12 @@ export interface Policy {
 	allowed_models: Record<Tier, string>;
 	off_model: string;
 	floors: Floor[];
+	/** Every task starts at this tier or above until it has made `until_edits` successful edits. */
+	opening_floor?: { min_tier: Tier; until_edits: number };
+	/** Free-tier spacing: most requests per model in any 60 s, by provider (SPEC §6.1). */
+	rate_limits_per_minute?: Record<string, number>;
+	/** Free-tier spacing: most input tokens per model in any 60 s, by provider (SPEC §6.1). */
+	token_limits_per_minute?: Record<string, number>;
 	cost_ceiling_usd_per_task: number;
 	latency_target_s_per_call: number;
 	step_up: { score_threshold: number; min_signal_types: number };
@@ -65,12 +71,16 @@ export interface PolicyInput {
 	advice: Advice;
 	touchedPaths: string[];
 	taskText: string;
+	/** Successful edit/write tool calls so far in this task (for the opening floor). */
+	editsSoFar: number;
 	signals: Signals;
 	callsSinceSwitch: number;
 	spendUsd: number;
 	recentLatenciesS: number[];
 	prefixTokens: number;
 	routingOff: boolean;
+	/** Configs A and B: always this model, no routing (only spacing applies). */
+	pinModel?: string;
 	/** For reason "retry": the failed request's error message. */
 	retryError?: string;
 	/** Context window of a model, in tokens. */
@@ -108,6 +118,17 @@ export function validatePolicy(raw: unknown): Policy {
 	if (!Array.isArray(p.floors)) fail("floors must be a list");
 	for (const f of p.floors) {
 		if (!f.name || !Array.isArray(f.paths) || !TIERS.includes(f.min_tier)) fail(`floor ${f.name ?? "?"} needs name, paths and a valid min_tier`);
+	}
+	if (p.opening_floor !== undefined) {
+		const o = p.opening_floor;
+		if (!o || !TIERS.includes(o.min_tier) || !Number.isInteger(o.until_edits) || o.until_edits < 1)
+			fail("opening_floor needs a valid min_tier and until_edits >= 1");
+	}
+	for (const key of ["rate_limits_per_minute", "token_limits_per_minute"] as const) {
+		const r = p[key];
+		if (r === undefined) continue;
+		if (!r || typeof r !== "object" || Object.values(r).some((v) => !Number.isInteger(v) || v < 1))
+			fail(`${key} must map providers to whole numbers >= 1`);
 	}
 	if (!TIERS.includes(p.direct_tier)) fail("direct_tier must be cheap, mid or strong");
 	const positive: [string, unknown][] = [
@@ -181,6 +202,18 @@ export function activeFloor(policy: Policy, touchedPaths: string[], taskText: st
 	return best;
 }
 
+/** Raise a path floor to the opening floor while the task has made fewer edits than it asks for. */
+export function withOpeningFloor(
+	policy: Policy,
+	floor: { name: string; tier: Tier } | undefined,
+	editsSoFar: number,
+): { name: string; tier: Tier } | undefined {
+	const o = policy.opening_floor;
+	if (!o || editsSoFar >= o.until_edits) return floor;
+	if (floor && rank(floor.tier) >= rank(o.min_tier)) return floor;
+	return { name: "opening", tier: o.min_tier };
+}
+
 function median(values: number[]): number | undefined {
 	if (values.length === 0) return undefined;
 	const s = [...values].sort((a, b) => a - b);
@@ -201,12 +234,17 @@ const RETRY_SWITCH_ERRORS = /context.{0,20}(overflow|length|too long|window)|ove
 export function decide(policy: Policy, input: PolicyInput): Decision {
 	const notes: string[] = [];
 
+	// Pinned (configs A and B): one model for the whole task; never a model change.
+	if (input.pinModel) {
+		return { model: input.pinModel, effort: "default", rule: "no_switch.pinned", switched: false, notes };
+	}
+
 	// Routing off: always the single pinned model.
 	if (input.routingOff) {
 		return { model: policy.off_model, effort: "default", rule: "no_switch.off", switched: input.current?.model !== policy.off_model, notes };
 	}
 
-	const floor = activeFloor(policy, input.touchedPaths, input.taskText);
+	const floor = withOpeningFloor(policy, activeFloor(policy, input.touchedPaths, input.taskText), input.editsSoFar);
 
 	// Compaction summaries and other requests outside the agent loop.
 	if (input.reason === "direct") {
