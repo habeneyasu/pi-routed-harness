@@ -1,0 +1,34 @@
+{
+  "task": "graphistry__pygraphistry-1277",
+  "reward": 0.0,
+  "calls": 41,
+  "switches": 0,
+  "rules_used": [
+    "floor.opening",
+    "no_switch.not_clean",
+    "stay.same_tier"
+  ],
+  "reference_cost_usd": 0.059132,
+  "actual_cost_usd": 0,
+  "cost_split_usd": {
+    "cached": 0.015576,
+    "uncached": 0.033266,
+    "output": 0.01029
+  },
+  "tokens": {
+    "input": 630089,
+    "cached": 519202,
+    "output": 4116
+  },
+  "by_model": {
+    "google/gemini-3.5-flash-lite": {
+      "calls": 41,
+      "input": 630089,
+      "cached": 519202,
+      "output": 4116,
+      "cost_usd": 0.059132
+    }
+  },
+  "spacing_wait_s": 150.2,
+  "note": "Reference prices from plugin/pricing.json; all calls ran on free keys ($0 paid). Built by scripts/results.py from the router trace."
+}
