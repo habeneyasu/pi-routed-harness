@@ -1,19 +1,24 @@
 # Memo: should we route Pi's model calls?
 
-**Recommendation: not yet for the whole team. Run a two-week pilot with routing on and the cost ceiling set.** The plugin works, is safe to turn off, and its decisions are fully traceable. On our evidence so far, it mostly saves money by *starting* tasks on a mid-priced model. It does not yet switch models mid-task. Whether that saving survives at equal success rates is what [RESULTS.md](RESULTS.md) measures on the shared held-out tasks.
+**Recommendation: yes, as a pilot. Turn routing on for one team for two weeks, with the $3 cost ceiling, and compare pass rates against today's single model.** On our held-out tasks, routing passed the same task the strong model passed, at **71% lower cost per passed task** ($0.13 vs $0.46 at list prices). It was cheaper on every task. The evidence is small: 3 tasks, 1 pass each. So we recommend a pilot, not a switch-over. [RESULTS.md](RESULTS.md) has every figure and the run files behind it.
 
-**What it does.** Before every call the AI coding agent makes, the plugin picks which model answers: a cheap, a mid-priced or a strong model. The rules sit in one readable file ([POLICY.md](POLICY.md)). Sensitive code (`payments/`, `auth/`) always gets the strong model, and spending per task is capped at $3. It never edits what the agent sends. It only chooses where it goes.
+**What it does.** Before each call the coding agent makes, the plugin picks the model that answers: cheap, mid-priced or strong. The rules sit in one readable file ([POLICY.md](POLICY.md)):
+- Every task starts on the mid model.
+- Sensitive code (`payments/`, `auth/`) always gets the strong model.
+- Spending per task is capped.
+- The plugin never edits what the agent sends. It only chooses where it goes.
 
-**Savings and costs.**
-- The mid model costs 40% less than the strong model on input, and its cache reads cost 70% less.
-- One 38-call tuning task cost **$0.053** at list prices. 81% of its input was served from cache at a tenth of the price.
-- Every switch is priced before it happens. Moving *up* to a stronger model throws away the warm cache, so it costs about 50× more than staying. The router therefore moves up only when the run shows trouble.
-- **Costs:**
-  - Pass rates could fall if cheaper models fail more often. The held-out results answer this, and they are the number to watch.
-  - On free API keys, requests must be spaced, which made tasks slower (83 seconds of waiting in a 4.6-minute task).
+**What routing saved and cost on these tasks** (reference prices; $0 paid on free keys):
+- **Saved:**
+  - All 3 tasks together cost $0.13 with routing, against $0.46 for the strong model alone.
+  - Routing needed fewer calls: 22 instead of 41 on the task both passed.
+  - The median task finished faster: 143 s against 261 s.
+- **Cost:**
+  - **The cheapest model alone is not an option.** It passed nothing, because it answered in chat instead of working, on all 3 tasks.
+  - Routing's one model switch came on the task's last call, so the savings it was priced on never happened. It lost about $0.002.
+  - On free API keys, routing waited 193 s across the 3 tasks to stay under Google's limits.
+  - Its cache hit rate was lower: 75% against 87%.
 
-**What an engineer sees.** Every call leaves one line in a trace: which model, why (the rule name), what it cost, and what a switch gave up. After each task, a receipt shows the models used, spend and switches. A live `/route` command is not built yet.
+**What an engineer will see.** Every call leaves one line in a trace: which model, which rule chose it, the estimated cost of staying versus switching, and what a switch gave up (reasoning, cache). After each task, `receipt.json` shows the models used, spend and switches. A live `/route` command is not built yet ([KNOWN_GAPS.md](KNOWN_GAPS.md)).
 
-**What went wrong, honestly.** The cheapest model sometimes "chatted" instead of working, so the plugin now starts every task on the mid model. Free-tier rate limits stopped early runs, and the plugin now paces itself. In our tuning runs the router never needed to switch mid-task. Details: [FAILURES.md](FAILURES.md).
-
-**How to turn it off.** Run Pi with a fixed model instead of `routed-harness/auto`, or set `ROUTER_OFF=1`, which pins one model. Nothing else changes: the plugin keeps no state outside its trace files.
+**How to turn it off.** Start Pi with a fixed model instead of `routed-harness/auto`, or set `ROUTER_OFF=1`, which pins one model. The plugin keeps no state outside its trace files, so turning it off changes nothing else.

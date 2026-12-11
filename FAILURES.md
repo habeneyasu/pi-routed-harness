@@ -1,10 +1,10 @@
 # Failures
 
-Every failure seen while building and running the plugin, matched to [PREDICTIONS.md](PREDICTIONS.md). Evidence is under [`traces/tuning/`](traces/tuning/): the router trace, Harbor's `result.json` and the verifier's last lines for each tuning trial. Held-out failures are added from `runs/heldout/` once those runs exist.
+Every failure seen while building and running the plugin, matched to [PREDICTIONS.md](PREDICTIONS.md). Evidence is under [`traces/tuning/`](traces/tuning/): the router trace, Harbor's `result.json` and the verifier's last lines for each tuning trial. Held-out failures (F11–F13) come from `runs/heldout/` and `traces/heldout/`.
 
 ## 1. Scoring the predictions
 
-The predictions were frozen at the interim (2026-12-09). Outcome = 1 if **our plugin** caused the incident in any tuning or held-out run so far.
+The predictions were frozen at the interim (2026-12-09). Outcome = 1 if **our plugin** caused the incident in any tuning or held-out run. Held-out re-check: 71 of 71 Best calls answered by the routed model (I3), cached tokens read on every call (I1; 6 `no_cache_hit` warnings, all Google best-effort caching), no floor path touched (I2).
 
 | Incident | Predicted P | Outcome | Evidence |
 |---|---|---|---|
@@ -30,6 +30,10 @@ The predictions were frozen at the interim (2026-12-09). Outcome = 1 if **our pl
 | **F8** | Harbor rejected `--ak engine=rules` ("Unknown option") | first Best launch | Harbor validates agent options before building the agent | **Yes**, `RoutedPiOptions` declares `engine` and `pin` |
 | **F9** | Best's fix passed 6 of 7 target tests; reward 0 | smoke-best-4/copier | Model quality (`mid`) | No: a held-out-style miss, reported as a failure, not hidden |
 | **F10** | Switch-cost estimate drifts from reported usage: smoke-best-4 call 31 estimated staying at $0.00098; reported usage gives $0.00149 for the input side (20,172 cached × $0.03/M + 2,934 uncached × $0.30/M) + $0.00007 output | `traces/tuning/smoke-best-4/*/router-trace-*.jsonl`, call 31 | Two known simplifications in `cost.ts`. (1) A warm call is priced as if the *whole* prefix were cached, but the tokens added since the last call (here 2,934) are always uncached, at 10× the price. (2) The prefix size is the larger of chars/4 of the serialized messages and the last reported usage. chars/4 over JSON over-counts (≈32.7K vs 23.1K reported). Errors (1) and (2) partly cancel. The **decision** was still right: switching to `cheap` would cost $0.0030 cold and save too little per call to pay back in the 1 call left (payback 3.1 calls) | No. Fix: price `new tokens since last call` at the input rate. Disclosed, not hidden |
+
+| **F11** | Held-out: B made one chat reply and no tool call on all 3 tasks (reward 0, 1 call each) | `runs/heldout/B/` | Same as F1: Gemini 2.5 Flash-Lite does not act as an agent in Pi | Not fixable in a pinned baseline; Best's opening floor avoids it (C6) |
+| **F12** | Held-out: Best's only switch lost money. On moto, call 22, it stepped down to `cheap` because the payback (2.3 calls) was below the 9 calls expected to remain. The task ended on that call, so no later call repaid the extra ≈$0.002 | `traces/heldout/getmoto__moto-9727.jsonl` | `expected_calls_per_task: 30` is a fixed guess; moto ended at 22 | No. Fix: estimate remaining calls from the session (e.g., stop stepping down once the model has started reporting) |
+| **F13** | Held-out: every A task and Best on graphistry used all 40 turns (41 calls, `aborted`) | `runs/heldout/A/`, `runs/heldout/Best/graphistry*` | Turn cap, the same for all configs | No; A's moto pass came at the cap |
 
 ## 3. Known gaps
 
