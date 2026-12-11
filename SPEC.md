@@ -1,6 +1,6 @@
 # SPEC: pi-routed-harness
 
-**Status:** v1.8, frozen 2026-12-08, amended 2026-12-10. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
+**Status:** v1.11, frozen 2026-12-08, amended 2026-12-11. Checked against both briefs. Model pool (§3) and cost-ceiling behaviour (R1) are fixed. Changes are logged in §12.
 **Sources:** the TRP2 Week 1 brief ("The Routed Harness") and its interim brief. Provider and Pi docs are cited by alias in §11.
 
 ---
@@ -23,8 +23,8 @@ Then measure, on the shared held-out SWE-rebench tasks, what it saves and what i
 | Pi | `@earendil-works/pi-coding-agent` **1.8.0** | Runs only in Docker (`docker/Dockerfile.pi`, `docker/run-pi.sh`) |
 | Harbor | **0.28.0** | Built-in `pi` agent for A and B; our `harbor_adapter.routed_pi:RoutedPi` for Best |
 | Dataset | `swe-rebench/swe-rebench-leaderboard` | Held-out ids arrive Friday; tuning uses other ids |
-| Keys (`.env`, git-ignored) | `GEMINI_API_KEY` (free tier) for all chat models; `OPENROUTER_API_KEY` for Jev only | `OPENAI_API_KEY` is not used: no OpenAI billing (§3.1) |
-| Gateway | None for chat models: Pi calls Google directly. **OpenRouter** is a gateway for the Jev decision model only | |
+| Keys (`.env`, git-ignored) | `GEMINI_API_KEY` (Google AI Studio free tier) for the Gemini models; `OPENROUTER_API_KEY` (no credits bought) for Nemotron 3 Ultra `:free` | No paid key is used; actual spend is $0 (§3.1) |
+| Gateway | Pi calls Google directly for Gemini, and OpenRouter for Nemotron | |
 
 **Routing hook:** Pi's **virtual model** API (Pi virtual models). The plugin registers `routed-harness/auto`. The id is deliberately distinctive: Pi's `--model` does fuzzy matching, and the earlier name `router/auto` resolves to OpenRouter's own `auto` router when our plugin has not registered it (F2). Pi calls `route()` **before every request**, with `reason` set to one of:
 - `user`: the first request after a user message
@@ -38,37 +38,34 @@ Each assistant message records the physical model that answered. No request rewr
 
 ---
 
-## 3. Model pool (changed 2026-12-10: Google only, free tier)
+## 3. Model pool (changed 2026-12-11: two providers, all free)
 
-Prices are USD per 1M tokens, from Pi 1.8.0's catalog (`pi-ai` `google.json`), which match OpenRouter's public model list on 2026-12-10. All three run on the Gemini API **free tier**: the amount actually paid is $0, and every cost in this project is at these list prices, labelled as such.
+Follows the tutors' "Free API keys menu" (8 Dec 2026): two models from two different providers, at least 3× apart in price on both input and output, $0 spent. Prices are USD per 1M tokens from Pi 1.8.0's catalog (`pi-ai` `google.json`, `openrouter.json`), **checked 2026-12-11**. They are reference prices: the amount actually paid is $0, and every cost is reported at these prices, labelled as such.
 
-| Tier | Model | Context window | Input | Cached read | Cache write | Output | Cache lifetime | Min. cacheable |
-|---|---|---|---|---|---|---|---|---|
-| `strong` | `google/gemini-3.8-flash` | 1M | 0.75 | 0.075 (0.1×) | none | 3.75 | best-effort, up to 24 h | 4,096 |
-| `mid` | `google/gemini-3.5-flash-lite` | 1M | 0.30 | 0.03 (0.1×) | none | 2.50 | best-effort, up to 24 h | 4,096 |
-| `cheap` | `google/gemini-2.5-flash-lite` | 1M | 0.10 | 0.01 (0.1×) | none | 0.40 | best-effort, up to 24 h | 4,096 |
+| Tier | Model | Provider | Context window | Input | Cached read | Cache write | Output | Cache lifetime | Min. cacheable |
+|---|---|---|---|---|---|---|---|---|---|
+| `strong` (config A) | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | OpenRouter (NVIDIA) | 262K | 0.50 | 0.10 (0.2×) | none | 2.15 | unknown; 300 s assumed | 1,024 assumed |
+| `mid` | `google/gemini-3.5-flash-lite` | Google | 1M | 0.30 | 0.03 (0.1×) | none | 2.50 | best-effort, up to 24 h | 4,096 |
+| `cheap` (config B) | `google/gemini-2.5-flash-lite` | Google | 1M | 0.10 | 0.01 (0.1×) | none | 0.40 | best-effort, up to 24 h | 4,096 |
 
-- **Price-ratio rule:** strong / cheap = 7.5× on input and 9.4× on output, above the required 3×. ✅
-- **Why `gemini-3.8-flash` is `strong`:** it is the newest Flash model and is built for long-horizon software-engineering agents. `gemini-3.5-flash` lists higher (1.50 / 9.00) but is an older generation; we do not assume price means capability.
-- **No cache-write premium** at these model versions, so a switch costs "the prefix at full input price on the new model". All price and lifetime constants live in `plugin/pricing.json`, not in code.
+- **Price-gap rule (A ÷ B):** 0.50 ÷ 0.10 = **5.0×** on input and 2.15 ÷ 0.40 = **5.4×** on output. OpenRouter's model page showed 0.60 / 3.60 on 2026-12-11, which gives 6.0× and 9.0×. Both are above 3×. ✅ We use Pi's lower price because it gives the smaller, safer gap. The `:free` variant is priced at the paid model's rates for reference.
+- **Two providers:** A runs on OpenRouter (model by NVIDIA), B on Google. A switch between `strong` and the other tiers crosses providers, so the cache and the reasoning are both lost (R5).
+- **Why Nemotron 3 Ultra is `strong`:** in the tutors' tests it picked the right tool and gave the correct invoice total, and it finished a Pi smoke task, with a 38K-token opening request, at $0. Gemini 3.8 Flash (0.75 / 3.75) is only 1.5× / 1.7× above Nemotron, so it cannot pair with it. It stays priced in `pricing.json` but is not in the pool. Gemini 4 Hydrogen (1.50 / 7.50) is 3.0× / 3.5× above Nemotron at Pi's price but only 2.5× / 2.1× at OpenRouter's, which is too close to the rule.
 - **Worked example (60K-token prefix, warm on `strong`):**
-  - Staying costs 60,000 × $0.075/M = **$0.0045**.
+  - Staying costs 60,000 × $0.10/M = **$0.006**.
   - Switching to `cheap` costs 60,000 × $0.10/M = **$0.006**, cold.
-  - Each later call on `cheap`, warm, costs $0.0006, against $0.0045 on `strong`.
-  - The switch pays back after **one** later call (ignoring output). A switch to `strong` from a warm `cheap` session costs $0.045 against $0.0006 for staying, so stepping *up* is the expensive direction.
-- **To verify:**
-  - Free-tier requests per minute and per day for each of the three models (AI Studio rate-limit page). `gemini-3.5-flash-lite` was observed at 15 requests/min.
-  - Minimum cacheable prefix per model: 4,096 is used for all three until observed.
-  - Gemini prices rise on 2027-01-01, which is after the deadline.
+  - Each later call on `cheap`, warm, costs $0.0006, against $0.006 on `strong`, so the switch pays back after **one** later call (ignoring output).
+  - Stepping *up* from a warm `cheap` session costs 60,000 × $0.50/M = $0.03, against $0.0006 for staying: up is the expensive direction.
+- **To verify (tutor checklist, needs the user's approval because it makes live calls):** for each model, one real Pi first request (about 33K tokens) succeeds, a tool call finishes, and usage is reported. Also record the dashboard limits, and the real cache lifetime and minimum prefix for Nemotron.
 
 ### 3.1 Deviations from the brief (documented, not hidden)
 
 | Brief rule | What we do | Why | Effect on the results |
 |---|---|---|---|
-| "At least two models from at least two providers" | **One provider** (Google), three models | No paid API: OpenAI has no free tier, and OpenRouter's free models allow 50 requests/day without a credit purchase (OpenRouter limits page, 2026-12-10), too few for one task per config | Every switch stays within one provider, so cross-provider effects (tool and reasoning formatting, R5) are not exercised. Stated in README and `CLAIMS.md` |
-| Config A = "what the client actually runs" (one frontier model) | A = `gemini-3.8-flash`, the strongest model in **our** pool, not a frontier model | Same budget reason | Savings against A are savings against a mid-priced model, smaller than against a frontier model. `RESULTS.md` says so |
-| Costs "at the prices you paid" | List prices, labelled; $0 actually paid | Free tier | Figures show what the same runs would cost on a paid key |
-| (Implicit) unthrottled runs | B and Best are throttled to stay under the free-tier rate limit (§6.1) | Pi stops on HTTP 429 | Wall-clock time per task includes the waits; median latency per call does not |
+| Config A = "what the client actually runs" (one frontier model) | A = Nemotron 3 Ultra, the strongest model in **our** pool, not a frontier model | $0 rule: only free routes | Savings against A are savings against a mid-priced model, smaller than against a frontier model. `RESULTS.md` says so |
+| Costs "at the prices you paid" | Reference prices, labelled; $0 actually paid | Free routes | Figures show what the same runs would cost on a paid key |
+| (Implicit) unthrottled runs | Calls are spaced and retried to stay under free limits (§6.1) | Pi stops on HTTP 429 | Wall-clock time per task includes the waits; median latency per call does not |
+| (Implicit) enough calls for every held-out task | OpenRouter `:free` allows about 50 requests a day without bought credits (tutors' PDF; OpenRouter limits page) | $0 rule | Config A, and Best's `strong` calls, may cover fewer held-out tasks per day. Any task not run is listed in `RESULTS.md`, not dropped silently |
 
 ---
 
@@ -91,7 +88,8 @@ Pi request ─▶ route(request) ─▶ features ─▶ Engine (rules | jev) ─
 
 | File (under `plugin/`) | Job |
 |---|---|
-| `index.ts` | Registers the `routed-harness/auto` virtual model, the commands, the observers and the `delegate` tool |
+| `index.ts` | Registers the `routed-harness/auto` virtual model, the commands, the observers and the `delegate` tool. Translates Pi's types only |
+| `router.ts` | Per-session router state: runs features → engine → policy → switch cost for each request, and turns Pi's events into signals, cache state, spend and traces (Pi-free, tested offline) |
 | `features.ts` | Builds the feature snapshot (R2) |
 | `engines/rules.ts`, `engines/jev.ts` | The two engines |
 | `policy.ts` with `policy.yaml` | Loads and validates the policy and applies it to advice |
@@ -114,7 +112,7 @@ Each requirement has an id, the behaviour, and how it is checked. Every rule in 
 | Key | Meaning |
 |---|---|
 | `allowed_models` | tier → model id (§3) |
-| `off_model` | The model used when routing is off: **`google/gemini-3.8-flash`**, config A's model, at default effort |
+| `off_model` | The model used when routing is off: **`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`**, config A's model, at default effort |
 | `cost_ceiling_usd_per_task` | Spend limit per task |
 | `latency_target_s_per_call` | Target median seconds per LLM call |
 | `floors` | path globs → minimum tier, for example `payments/**` and `auth/**` → `strong` |
@@ -178,7 +176,7 @@ The engine suggests a **model id** from `allowed_models`. The policy maps it to 
 
   Between those points its last answer is **reused**. The trace records `engine.status: reused`, with the original call's time. If Jev fails or times out, the router falls back to `rules`, and that fallback is logged.
 
-**Swapping:** by the flag `--router-engine` or the env var `ROUTER_ENGINE`. **The policy file is not touched.** If Jev turns out to be unusable, a second no-LLM engine replaces it and README says so. Candidate: a logistic regression on session features, which TwinRouterBench found competitive.
+**Swapping:** by the env var `ROUTER_ENGINE` (`rules` by default, or `jev`). **The policy file is not touched.** If Jev turns out to be unusable, a second no-LLM engine replaces it and README says so. Candidate: a logistic regression on session features, which TwinRouterBench found competitive.
 
 **Check:** the same policy run with both engines; `git diff plugin/policy.yaml` is empty.
 
@@ -280,7 +278,7 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 
 ### R7. The engineer can see and stop it
 
-- **Decision record:** one line per decision, also shown as a notification in interactive mode. Example: `call 12 · gemini-3.8-flash → gemini-3.5-flash-lite · rule step_down.clean_calls · stay $0.0045 vs switch $0.018, pays back in 3 calls · lost: thinking, cache`.
+- **Decision record:** one line per decision, also shown as a notification in interactive mode. Example: `call 12 · nemotron-3-ultra → gemini-3.5-flash-lite · rule step_down.clean_calls · stay $0.006 vs switch $0.018, pays back in 3 calls · lost: thinking, cache`.
 - **`/route`:** the last 5 decisions in plain words: which model, why, and what staying would have cost.
 - **Receipt** at `agent_settled`. It is printed and saved as `receipt.json` in the session dir, which goes to `runs/` for Best. It holds:
   - model mix (calls and tokens per model)
@@ -288,16 +286,16 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
   - cache hit rate
   - switches
   - median latency against the target
-  - **"Estimated cost if pinned to gemini-3.8-flash (config A): $X — estimate"**
+  - **"Estimated cost if pinned to nemotron-3-ultra (config A): $X — estimate"**
 - **Off switch:**
-  - `/route off` pins the session to `off_model` (`google/gemini-3.8-flash`, default effort, config A's model), and `route()` becomes a pass-through
+  - `/route off` pins the session to `off_model` (`openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, default effort, config A's model), and `route()` becomes a pass-through
   - `ROUTER_OFF=1` does the same for a whole run
   - `/route on` resumes
 - **Check:** command tests. The receipt values recomputed from the session file must match.
 
 ### R8. Traces
 
-- **One JSONL line per `route()` decision**, including `direct` requests and engine-reused calls. The file is `<pi session dir>/router-trace.jsonl`, inside the directory Harbor copies back. `scripts/collect.py` copies held-out Best traces to `traces/`.
+- **One JSONL line per `route()` decision**, including `direct` requests and engine-reused calls. The file is `<pi session dir>/router-trace-<session id>.jsonl` (one file per session, so `checkTrace` reads one session), inside the directory Harbor copies back. `scripts/collect.py` copies held-out Best traces to `traces/`.
 - **The first line of every session is `{"type":"plugin_loaded", …}`**, with plugin version, policy version, engine, Pi version and task id. It is the trace-level proof that the plugin ran in a Harbor run (R9).
 - **Decision fields:**
   - `ts`, `session`, `task_id`, `call`, `level`, `reason`
@@ -330,7 +328,7 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 
 | Config | Harbor agent | Model |
 |---|---|---|
-| **A** | `pi` | `google/gemini-3.8-flash`, default effort: the strongest model in our pool. Copperline runs "one frontier model at its default effort"; ours is not frontier (§3.1) |
+| **A** | `pi` | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, default effort: the strongest model in our pool. Copperline runs "one frontier model at its default effort"; ours is not frontier (§3.1) |
 | **B** | `pi` | `google/gemini-2.5-flash-lite` |
 | **Best** | `harbor_adapter.routed_pi:RoutedPi` | `routed-harness/auto`, with the engine named in README |
 
@@ -355,12 +353,21 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
 - **Each held-out config runs once.** Best is rerun only if the plugin changes, and the rerun replaces the old run in `runs/`.
 - **Tuning uses 3–5 tasks**, not dozens.
 - **Before the first run:** at least 30 GB of free disk (prune old Docker images if needed).
-- **Gemini runs on the free tier (decided 2026-12-10, no billing).** The smoke test hit 15 requests/min for `gemini-3.5-flash-lite`. Pi retries 503 "overloaded" errors but stops on 429 "quota exceeded", so the limit must be avoided, not retried. Plan:
-  - **Throttle:** a small wait before each Gemini request keeps calls under the per-minute limit (target 12/min, one call every 5 s). It only waits: it changes nothing in the request (R5). Each wait is logged, and median latency per LLM call is measured from the moment the request is sent, so waiting does not count as model latency. Wall-clock time per task includes the waits, and `RESULTS.md` says so.
-  - **Same throttle for A, B and Best** (all Gemini since §3 changed), so they stay comparable. Open for slice 5f: A and B use Harbor's built-in `pi` agent, which cannot load our plugin. Options: Pi's provider-level retry (`retry.provider.maxRetries`, which waits the server's `retryDelay` on a 429), or running A and B through our adapter with routing off and the model pinned. Whichever is used is stated in `RESULTS.md`.
-  - **Daily limit:** before the held-out runs, check the free-tier requests-per-day for both Gemini models (AI Studio rate-limit page) against calls per task × held-out tasks × 2 configs.
-  - **If a run still hits 429**, the task counts as failed, and `RESULTS.md` and `FAILURES.md` list it as a rate-limit failure, not a model failure.
-  - **Cost** is reported at list prices (what it would cost on a paid key), labelled as such; the amount actually paid for Gemini is $0.
+- **Both providers run free (decided 2026-12-10, no billing; two providers from 2026-12-11).** Known limits: Gemini about 15 requests/min for flash-lite, counted **per Google project**, not per key; OpenRouter `:free` about 20 requests/min and **50 requests/day** per account, and extra keys do not raise it (tutors' PDF). Pi retries 503 but stops on 429, so limits must be avoided, not just retried.
+  - **Daily budget:** a task takes about 30–40 calls, so config A (all Nemotron) fits about **one task per day**. Before the held-out runs, compute calls per task × held-out tasks per config against these limits, and run A first.
+  - **Spacing:** a small wait before each request keeps calls under the per-minute limit. It changes nothing in the request (R5). Each wait is logged; median latency per call is measured from when the request is sent, and wall-clock time includes the waits.
+  - **Error handling (slice 5f, from the tutors' guardrails):**
+
+    | Error | Meaning | What the router does |
+    |---|---|---|
+    | 413 | Request too large for the free limit | No retry. Best: switch to the other provider (Gemini has the larger window), or compact first |
+    | 429 | Per-minute or daily limit hit | Wait (honour `retry-after`), retry once, then the next key if one is set (a key from another Google project), then the other provider |
+    | 503 | Provider overloaded | Retry up to 3 times with backoff, then the next key, then the other provider |
+
+    In **A and B** only waiting, retrying and key changes are allowed: never a model change, or the config would no longer be one model. In **Best**, a provider switch is a routing decision, logged with rule `error.<code>`. Every switch is written to the trace (R8) with the model, the **key alias** (for example `gemini#1`, never the key) and the reason, so the run can be replayed.
+  - **Keys:** only in `.env` (git-ignored), passed to the container at run time; the trace stores aliases only.
+  - **If a run still fails on 429**, the task counts as failed, and `RESULTS.md` and `FAILURES.md` list it as a rate-limit failure, not a model failure.
+  - **Cost:** actual spend $0, reported next to reference spend (input tokens × input price + cached tokens × cached price + output tokens × output price, at the §3 prices and date).
 
 ### 6.2 Build order
 
@@ -368,11 +375,20 @@ All thresholds (the `signals` section, `score_threshold`, `min_clean_calls`, `co
    - **Done 2026-12-10** (`runs/smoke/smoke-B-3`, task `BerriAI__litellm-14715`, reward 0, $0.023). Working command:
      `harbor run -d swe-rebench/swe-rebench-leaderboard -a pi -m google/gemini-3.5-flash-lite --api-key-name GEMINI_API_KEY --ak version=1.8.0 --ak max_turns=40 --agent-setup-timeout-multiplier 3 -n 1 --env-file .env --yes`
    - **Findings:** (1) Pi's provider for Gemini is `google`; `gemini/…` fails with "Unknown provider". (2) Installing Pi in each task container took **9 min 16 s**, longer than Harbor's 6-minute default, and it repeats for every task and config; the agent itself ran 40 s, the tests 1.5 min. (3) The Gemini key is on the **free tier (15 requests/min for flash-lite)**: Pi made 16 calls in 40 s, got HTTP 429 and stopped. B and Best cannot be measured fairly on the free tier.
-2. **Slice 5, wire into Pi:** R1, R2, R3, R5, R6, R7 and R8 run inside a Pi session.
-3. **Slice 6, sub-tasks:** R4.
-4. **When the held-out list arrives (Friday):** commit `HELDOUT.md` unchanged and start A and B straight away. They do not need the plugin, so they run while slices 6–7 are built.
-5. **Slice 7, live checks:** R9 and the Jev engine. Each needs the user's approval.
-6. **Best runs**, then `RESULTS.md`, `DESIGN.md`, `CLAIMS.md` and `FAILURES.md`.
+2. **Two-provider check (tutor checklist, needs approval):** one real Pi request (about 33K tokens) and one finished tool call on each model; record reported usage and dashboard limits.
+   - **Done 2026-12-11** (`runs/smoke/two-provider-check/`, plain Pi 1.8.0, no plugin; a synthetic filler document plus `notes.txt`, so no project data was sent). Both models took a full first request, finished a `read` tool call, answered correctly and reported usage:
+
+     | Model | Call 1: input / output | Call 2: uncached input / cached read / output | Reference spend (§3 prices) | Actual spend |
+     |---|---|---|---|---|
+     | Nemotron 3 Ultra `:free` | 37,330 / 149 | 2,431 / 35,072 / 35 | $0.0238 | $0 |
+     | Gemini 2.5 Flash-Lite | 33,873 / 445 | 958 / 33,680 / 21 | $0.0040 | $0 |
+
+   - **Findings:** (1) Both providers cached the shared prefix on the next call, so cache costs in R3 apply to both. (2) The same prompt counts 37.3K tokens on Nemotron and 33.9K on Gemini (different tokenizers), so a cross-provider switch also changes the token count. (3) Pi reports `cost` 0 for the `:free` model but a list-price `cost` for Gemini even on a free key, so reference spend is always computed from `pricing.json`, never from Pi's `cost`. (4) OpenRouter's free endpoint needed no extra privacy setting. Dashboard limits are still to be recorded by the user.
+3. **Slice 5, wire into Pi:** R1, R2, R3, R5, R6, R7 and R8 run inside a Pi session.
+4. **Slice 6, sub-tasks:** R4.
+5. **When the held-out list arrives (Friday):** commit `HELDOUT.md` unchanged and start A and B straight away. They do not need the plugin, so they run while slices 6–7 are built.
+6. **Slice 7, live checks:** R9 and the Jev engine. Each needs the user's approval.
+7. **Best runs**, then `RESULTS.md`, `DESIGN.md`, `CLAIMS.md` and `FAILURES.md`.
 
 ---
 
@@ -389,7 +405,7 @@ Elements marked *fictional* are invented for Copperline; the rest come from this
 | Gateway | OpenRouter, for Jev only; chat models are called directly |
 | CI | *Fictional:* runs tests on Pi-made PRs; read by the owning team |
 | Cost dashboard | *Fictional:* daily spend per team and model, built from receipts; read by the tooling team and finance |
-| Traces | `router-trace.jsonl` per session; read by the tooling team |
+| Traces | `router-trace-<session id>.jsonl` per session; read by the tooling team |
 | Owners and paging | *Fictional:* the tooling team owns Pi and the plugin, and is paged for routing; the platform team owns the provider accounts; finance watches the dashboard |
 
 Each provider or Pi behaviour in the world states whether it is **documented** (with an alias) or **observed** by us.
@@ -506,3 +522,6 @@ Any third-party package (for example `esbuild` or `yaml`) is reviewed before it 
 | 1.6 | 2026-12-10 | **Model pool changed to Google only, free tier** (user decision: no OpenAI or OpenRouter billing): strong `gemini-3.8-flash`, mid `gemini-3.5-flash-lite`, cheap `gemini-2.5-flash-lite`. Deviations from the brief listed in §3.1. Config A and B models, `off_model` and examples updated |
 | 1.7 | 2026-12-10 | Slice 5a built: usage mapping (`plugin/usage.ts`) with three trace warnings, tested on recorded smoke-test usage |
 | 1.8 | 2026-12-10 | Slice 5b built: trace writer and schema check (`plugin/trace.ts`); R8 field names fixed |
+| 1.9 | 2026-12-10 | Slice 5c built: `plugin/router.ts` and the Pi wiring in `index.ts` (virtual model, tool_result, message_end, session_compact, agent_settled). Settings by env: `ROUTER_ENGINE`, `ROUTER_OFF`, `ROUTER_TASK_ID`. Checked offline in Pi 1.8.0: the plugin loads, `routed-harness/auto` is listed, and a request with no network writes a valid trace. **Found:** Pi's Jev classifier is `typesafe/jev-latest` and needs TypeSafe credentials, not OpenRouter; without them the `jev` engine always falls back to rules (open, see R2) |
+| 1.10 | 2026-12-11 | **Model pool changed to two providers, all free** (tutors' "Free API keys menu"): strong / config A = Nemotron 3 Ultra via OpenRouter `:free`, cheap / config B = Gemini 2.5 Flash-Lite via Google; mid unchanged. Gap 5.0× input, 5.4× output at Pi's prices (checked 2026-12-11). One-provider deviation removed; OpenRouter daily cap added to §3.1. §6.1: 413 / 429 / 503 handling and key aliases for slice 5f; two-provider check added to §6.2 |
+| 1.11 | 2026-12-11 | Two-provider check done (§6.2 step 2): both models pass a full ~33K-token first request with a finished tool call; usage and cache reads recorded; reference spend computed from `pricing.json`, not Pi's `cost` |

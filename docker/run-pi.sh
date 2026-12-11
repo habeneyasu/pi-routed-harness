@@ -12,7 +12,7 @@ ENV_FILE="$REPO_DIR/.env"
 IMAGE="pi-sandbox:1.8.0"
 
 if [[ ! -f "$ENV_FILE" ]]; then
-  echo "Missing $ENV_FILE (needs GEMINI_API_KEY and OPENAI_API_KEY)" >&2
+  echo "Missing $ENV_FILE (needs GEMINI_API_KEY and OPENROUTER_API_KEY)" >&2
   exit 1
 fi
 

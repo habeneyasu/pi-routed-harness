@@ -1,15 +1,19 @@
 {
-  "version": "2026-12-10",
+  "version": "2026-12-11",
   "unit": "USD per 1M tokens",
   "notes": [
-    "Prices from Pi 1.8.0's model catalog (pi-ai google.json), matching OpenRouter's public model list on 2026-12-10. All models run on the Gemini free tier: these are list prices, not amounts paid (SPEC 3.1).",
+    "Prices from Pi 1.8.0's model catalog (pi-ai google.json and openrouter.json), checked 2026-12-11. OpenRouter's model page showed Nemotron 3 Ultra at 0.60 / 3.60 on 2026-12-11; Pi's lower 0.50 / 2.15 is used because it gives the smaller (safer) price gap. All models run free (Gemini free tier, OpenRouter :free): these are reference prices, not amounts paid (SPEC 3.1).",
     "cache_write_multiplier: what a cold call pays for its prefix, as a multiple of the input price. 1.0 means no write premium (Gemini). Anthropic would be 1.25.",
-    "ttl_s values are starting guesses until observed from reported cached tokens (SPEC Q4): Gemini implicit caching is best-effort."
+    "ttl_s and min_cacheable_tokens are starting guesses until observed from reported cached tokens (SPEC Q4): Gemini implicit caching is best-effort; OpenRouter caching depends on the upstream provider."
   ],
   "providers": {
     "google": {
       "ttl_s": 600,
       "min_cacheable_tokens": 4096
+    },
+    "openrouter": {
+      "ttl_s": 300,
+      "min_cacheable_tokens": 1024
     }
   },
   "models": {
@@ -36,6 +40,14 @@
       "cache_write_multiplier": 1.0,
       "output": 0.4,
       "context_window": 1048576
+    },
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free": {
+      "provider": "openrouter",
+      "input": 0.5,
+      "cached_read": 0.1,
+      "cache_write_multiplier": 1.0,
+      "output": 2.15,
+      "context_window": 262144
     }
   }
 }

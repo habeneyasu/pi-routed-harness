@@ -18,6 +18,6 @@ Work in progress. The design is fixed in [SPEC.md](SPEC.md). The plugin itself i
 Pi `@earendil-works/pi-coding-agent` 1.8.0 · Harbor 0.28.0 · Docker. API keys are read from a local `.env` file, which is never committed.
 
 ## Model pool
-All three models are Google Gemini models on the free API tier: `gemini-3.8-flash` (strong, configuration A), `gemini-3.5-flash-lite` (mid) and `gemini-2.5-flash-lite` (cheap, configuration B). Costs are reported at list prices and labelled; nothing is actually paid.
+Two providers, both free: Nemotron 3 Ultra through OpenRouter's `:free` endpoint (strong, configuration A), and Gemini `gemini-3.5-flash-lite` (mid) and `gemini-2.5-flash-lite` (cheap, configuration B) through Google's free tier. A and B are 5.0× apart in price on input and 5.4× on output (Pi 1.8.0 prices, checked 2026-12-11). Actual spend is $0; costs are reported at reference prices and labelled.
 
-**Known deviations from the brief:** one provider instead of two, and configuration A is the strongest model in this pool rather than a frontier model. Both follow from running without a paid API. The reasons and their effect on the results are in [SPEC.md §3.1](SPEC.md).
+**Known deviations from the brief:** configuration A is the strongest model in this pool rather than a frontier model, and OpenRouter's free limit (about 50 requests a day) may cap how many held-out tasks A can run. Both follow from the $0 rule. The reasons and their effect on the results are in [SPEC.md §3.1](SPEC.md).
