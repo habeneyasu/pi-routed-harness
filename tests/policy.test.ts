@@ -22,6 +22,7 @@ function input(over: Partial<PolicyInput> = {}): PolicyInput {
 		advice: { model: MID, effort: "medium", confidence: 0.9, rationale: "test" },
 		touchedPaths: [],
 		taskText: "Fix the failing date parser test.",
+		editsSoFar: 5,
 		signals: { score: 0, types: 0, cleanCalls: 0 },
 		callsSinceSwitch: 10,
 		spendUsd: 0.5,
@@ -53,7 +54,7 @@ function input(over: Partial<PolicyInput> = {}): PolicyInput {
 const adversarialCheap = { model: CHEAP, effort: "low" as const, confidence: 0.99, rationale: "always cheap" };
 
 test("the repository's policy.yaml loads and validates", () => {
-	assert.equal(policy.version, "1.2");
+	assert.equal(policy.version, "1.5");
 	assert.equal(policy.allowed_models.strong, STRONG);
 });
 
@@ -230,4 +231,27 @@ test("POLICY.md and the code name exactly the same rule ids (SPEC R1)", () => {
 	}
 	for (const id of code) if (!id.startsWith("floor.")) assert.ok(documented.has(id), `POLICY.md is missing ${id}`);
 	for (const id of documented) assert.ok(code.has(id), `POLICY.md names ${id}, which the code does not have`);
+});
+
+test("opening floor: a task starts on mid, not cheap, until its first successful edit", () => {
+	const cheapAdvice = { model: CHEAP, effort: "low" as const, confidence: 0.9, rationale: "test" };
+	const first = decide(policy, input({ current: undefined, reason: "user", advice: cheapAdvice, editsSoFar: 0 }));
+	assert.equal(first.model, MID);
+	assert.equal(first.rule, "floor.opening");
+	// After an edit the floor lifts: the engine's cheap advice is taken on a fresh task.
+	const afterEdit = decide(policy, input({ current: undefined, reason: "user", advice: cheapAdvice, editsSoFar: 1 }));
+	assert.equal(afterEdit.model, CHEAP);
+	// A path floor above it still wins.
+	const pay = decide(policy, input({ current: undefined, reason: "user", advice: cheapAdvice, editsSoFar: 0, touchedPaths: ["payments/x.py"] }));
+	assert.equal(pay.model, STRONG);
+});
+
+test("validation rejects a broken opening_floor", () => {
+	const raw = { ...structuredClone(policy), opening_floor: { min_tier: "huge", until_edits: 1 } };
+	assert.throws(() => validatePolicy(raw), /opening_floor/);
+});
+
+test("validation rejects broken rate limits", () => {
+	const raw = { ...structuredClone(policy), rate_limits_per_minute: { google: 0 } };
+	assert.throws(() => validatePolicy(raw), /rate_limits_per_minute/);
 });

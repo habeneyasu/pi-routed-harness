@@ -9,6 +9,7 @@ import { actualCost, type CacheState, estimateSwitch, isWarm, modelPrice, type P
 import type { Engine, EngineResult } from "./engines/engine.ts";
 import { buildFeatures } from "./features.ts";
 import { activeFloor, type Decision, decide, type Effort, type Policy, type PolicyInput, tierOf } from "./policy.ts";
+import { RateLimiter, realSleep, type Sleep } from "./ratelimit.ts";
 import { SignalTracker } from "./signals.ts";
 import { type DecisionRecord, decisionRecord, type TraceWriter } from "./trace.ts";
 import { cacheHitWarning, mapPiUsage } from "./usage.ts";
@@ -33,7 +34,10 @@ export interface RouterDeps {
 	session: string;
 	taskId: string | null;
 	routingOff: boolean;
+	/** Configs A and B: send every request to this model ("provider/id"); spacing still applies. */
+	pinModel?: string;
 	now?: () => number;
+	sleep?: Sleep;
 }
 
 /** Output tokens assumed for the next call before any call has reported usage. */
@@ -48,7 +52,8 @@ interface CallInfo {
 }
 
 export class Router {
-	private readonly d: Required<RouterDeps>;
+	private readonly d: Required<Omit<RouterDeps, "pinModel">> & Pick<RouterDeps, "pinModel">;
+	private readonly limiter: RateLimiter;
 	private readonly signals: SignalTracker;
 	private readonly cache: Record<string, CacheState> = {};
 	private readonly touched = new Set<string>();
@@ -67,8 +72,13 @@ export class Router {
 	readonly decisions: DecisionRecord[] = [];
 
 	constructor(deps: RouterDeps) {
-		this.d = { now: () => Date.now(), ...deps };
+		this.d = { now: () => Date.now(), sleep: realSleep, ...deps };
 		this.signals = new SignalTracker(deps.policy.signals);
+		this.limiter = new RateLimiter(
+			{ requests: deps.policy.rate_limits_per_minute ?? {}, tokens: deps.policy.token_limits_per_minute },
+			this.d.now,
+			this.d.sleep,
+		);
 	}
 
 	/** Decide the model and effort for the next request, and hold its trace line. */
@@ -91,8 +101,9 @@ export class Router {
 		const touchedPaths = [...this.touched];
 		const floorNamed = activeFloor(policy, [], taskText);
 
-		const engine: EngineResult = this.d.routingOff
-			? { advice: { model: policy.off_model, effort: "default", confidence: 1, rationale: "routing off" }, status: "reused", latencyMs: 0, inputs: {} }
+		const fixed = this.d.pinModel ?? (this.d.routingOff ? policy.off_model : undefined);
+		const engine: EngineResult = fixed
+			? { advice: { model: fixed, effort: "default", confidence: 1, rationale: this.d.pinModel ? "pinned" : "routing off" }, status: "reused", latencyMs: 0, inputs: {} }
 			: await this.d.engine.suggest(
 					buildFeatures({
 						reason: c.reason,
@@ -119,12 +130,14 @@ export class Router {
 			advice: engine.advice,
 			touchedPaths,
 			taskText,
+			editsSoFar: this.edits,
 			signals: summary,
 			callsSinceSwitch: this.callsSinceSwitch,
 			spendUsd: this.totals.spendUsd,
 			recentLatenciesS: this.latenciesS,
 			prefixTokens,
 			routingOff: this.d.routingOff,
+			pinModel: this.d.pinModel,
 			retryError: c.retryError,
 			contextWindow: (m) => modelPrice(pricing, m).context_window,
 			estimate: (candidate) =>
@@ -154,6 +167,10 @@ export class Router {
 			} else this.callsSinceSwitch++;
 		}
 
+		// Spacing (§6.1): wait, if needed, before the request is sent. Latency starts after it.
+		const waitMs = await this.limiter.acquire(decision.model, prefixTokens, c.signal);
+		const sentAt = this.d.now();
+
 		const record = decisionRecord({
 			ts: new Date(now).toISOString(),
 			session: this.d.session,
@@ -167,6 +184,7 @@ export class Router {
 			decision,
 			lost,
 			cacheReset: this.pendingReset,
+			waitMs,
 		});
 		this.pendingReset = null;
 		this.decisions.push(record);
@@ -174,8 +192,8 @@ export class Router {
 		this.inFlight = {
 			call: this.call,
 			model: decision.model,
-			startedAtMs: now,
-			expectedWarm: isWarm(pricing, decision.model, this.cache[decision.model], prefixTokens, now),
+			startedAtMs: sentAt,
+			expectedWarm: isWarm(pricing, decision.model, this.cache[decision.model], prefixTokens, sentAt),
 		};
 		return decision;
 	}

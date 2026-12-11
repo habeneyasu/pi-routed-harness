@@ -6,7 +6,8 @@
  * the Router: tool results (signals), assistant messages (usage), compaction (cache reset).
  *
  * Settings (environment): ROUTER_ENGINE = rules | jev (default rules), ROUTER_OFF=1 pins
- * the policy's off_model, ROUTER_TASK_ID names the task in traces.
+ * the policy's off_model, ROUTER_PIN=<provider/id> pins one model for configs A and B (spacing
+ * only, no routing), ROUTER_TASK_ID names the task in traces.
  * This file only translates Pi's types; it never changes Pi's context or requests (R5).
  */
 
@@ -43,6 +44,9 @@ export default function (pi: ExtensionAPI) {
 	const pricing: Pricing = JSON.parse(readFileSync(here("./pricing.json"), "utf8"));
 	const engineId = process.env.ROUTER_ENGINE || "rules";
 	const routingOff = process.env.ROUTER_OFF === "1";
+	// Configs A and B (SPEC §6): one fixed model, with free-tier spacing only.
+	const pinModel = process.env.ROUTER_PIN || undefined;
+	if (pinModel && !pricing.models[pinModel]) throw new Error(`ROUTER_PIN ${pinModel} is not in pricing.json`);
 
 	let router: Router | undefined;
 	let latestCtx: ExtensionContext | undefined;
@@ -68,7 +72,7 @@ export default function (pi: ExtensionAPI) {
 			plugin_version: PLUGIN_VERSION,
 			policy_version: policy.version,
 			pricing_version: pricing.version,
-			engine: routingOff ? "off" : engineId,
+			engine: pinModel ? `pinned:${pinModel}` : routingOff ? "off" : engineId,
 			pi_version: PI_VERSION,
 		});
 		return new Router({
@@ -79,6 +83,7 @@ export default function (pi: ExtensionAPI) {
 			session,
 			taskId: process.env.ROUTER_TASK_ID ?? null,
 			routingOff,
+			pinModel,
 		});
 	}
 
@@ -92,7 +97,10 @@ export default function (pi: ExtensionAPI) {
 		id: VIRTUAL_ID,
 		name: "Routed Harness (auto)",
 		thinkingLevels: ["off", "minimal", "low", "medium", "high"],
-		contextWindow: Math.min(...Object.values(pricing.models).map((m) => m.context_window)),
+		// Pinned: the pinned model's own window, so Pi compacts exactly as it would on that model alone.
+		contextWindow: pinModel
+			? pricing.models[pinModel].context_window
+			: Math.min(...Object.values(pricing.models).map((m) => m.context_window)),
 		async route(request, ctx) {
 			latestCtx = ctx;
 			router ??= start(ctx);

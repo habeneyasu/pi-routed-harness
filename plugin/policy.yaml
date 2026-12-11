@@ -1,7 +1,7 @@
 # Routing policy for pi-routed-harness.
 # Plain-language guide to every rule: POLICY.md. Change only through a reviewed,
 # versioned commit, checked against past traces first (scripts/replay_policy).
-version: "1.2"
+version: "1.5"
 
 # Which model does each tier use?
 allowed_models:
@@ -20,6 +20,25 @@ floors:
   - name: auth
     paths: ["auth/**"]
     min_tier: strong
+
+# Every task starts on at least this tier until its first successful file edit.
+# Tuning run smoke-best-1 (2026-12-11): the cheap model answered in chat on 3 of 7 tasks
+# without using a tool, which ends a Pi run before the router can step up.
+opening_floor:
+  min_tier: mid
+  until_edits: 1
+
+# Free-tier spacing (SPEC §6.1): most requests per model in any 60 s, by provider.
+# Google free tier: 15/min per project per model (429 seen in smoke-best-2); OpenRouter :free: 20/min.
+# One below each limit leaves room for clock drift. Pi stops on 429, so the router waits instead.
+rate_limits_per_minute:
+  google: 14
+  openrouter: 18
+# Google free tier also caps input tokens per model per minute at 250K, cached tokens
+# included (429 in smoke-best-3). Each call resends the whole conversation, so long tasks
+# hit this first. 230K leaves room for our rough token estimate (4 characters per token).
+token_limits_per_minute:
+  google: 230000
 
 # Spending limit per task, in US dollars. The task is never stopped; routing gets cheaper instead.
 cost_ceiling_usd_per_task: 3.0

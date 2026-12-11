@@ -64,6 +64,8 @@ export interface DecisionRecord {
 	lost: string[];
 	/** Why every cache counts as cold before this call, e.g. "compaction"; null otherwise. */
 	cache_reset: string | null;
+	/** Milliseconds waited before sending, to stay under free-tier limits (§6.1); 0 when none. */
+	wait_ms: number;
 	usage_reported: ReportedUsage | null;
 	usage_warnings: UsageWarning[];
 	/** Joined after the trial from Harbor's verifier result (scripts/join_outcomes.py). */
@@ -85,6 +87,7 @@ export interface DecisionContext {
 	decision: Decision;
 	lost?: string[];
 	cacheReset?: string | null;
+	waitMs?: number;
 }
 
 function costFields(e: SwitchEstimate): NonNullable<DecisionRecord["cost"]> {
@@ -121,6 +124,7 @@ export function decisionRecord(c: DecisionContext): DecisionRecord {
 		decision: { model: c.decision.model, effort: c.decision.effort, switched: c.decision.switched },
 		lost: c.lost ?? [],
 		cache_reset: c.cacheReset ?? null,
+		wait_ms: c.waitMs ?? 0,
 		usage_reported: null,
 		usage_warnings: [],
 		outcome: null,
