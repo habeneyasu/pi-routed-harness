@@ -4,7 +4,7 @@ A routing plugin for the [Pi](https://github.com/earendil-works/pi) coding agent
 
 | Read this | For |
 |---|---|
-| [RESULTS.md](RESULTS.md) | A, B and Best on the held-out tasks |
+| [RESULTS.md](RESULTS.md) | A, B and Best on the held-out tasks ([HELDOUT.md](HELDOUT.md)) |
 | [DESIGN.md](DESIGN.md) | Engines, switch-cost model, what a switch loses, compaction, the next-call test |
 | [POLICY.md](POLICY.md) | Every routing rule in plain words (policy file: [`plugin/policy.yaml`](plugin/policy.yaml), v1.5) |
 | [CLAIMS.md](CLAIMS.md) · [FAILURES.md](FAILURES.md) · [KNOWN_GAPS.md](KNOWN_GAPS.md) · [PREDICTIONS.md](PREDICTIONS.md) | What we claim and how sure we are; what went wrong, known gaps, predictions scored |
@@ -33,14 +33,16 @@ PYTHONPATH=. harbor run -d swe-rebench/swe-rebench-leaderboard --agent harbor_ad
 ```
 
 That command runs **Best**. For the baselines, swap the `--ak engine=rules` and `--job-name Best` parts:
-- **A:** `--ak pin=openrouter/nvidia/nemotron-3-ultra-550b-a55b:free --job-name A`
+- **A:** `--ak pin=openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, run **one task per job**, because OpenRouter's free tier allows about 50 calls a day and one task can use 40: `-o runs/heldout/A --job-name A-<task> -i swe-rebench/<task id>`
 - **B:** `--ak pin=google/gemini-2.5-flash-lite --job-name B`
 
-`-n 1` runs one task at a time; the task list comes from `HELDOUT.md`. Then compute the figures and write each Best trial's `receipt.json`:
+`-n 1` runs one task at a time; the task list comes from `HELDOUT.md`. The program's shared list never reached us, so `HELDOUT.md` holds 3 ids drawn at random with a recorded seed and committed before any run (KNOWN_GAPS G8). Then compute the figures and write each Best trial's `receipt.json`:
 
 ```bash
 python3 scripts/results.py runs/heldout --heldout HELDOUT.md --write-receipts
 ```
+
+This prints the RESULTS.md tables and writes `traces/heldout/<task>.jsonl`: each Best decision record with the task's outcome joined from the verifier.
 
 ## Model pool
 
@@ -64,7 +66,8 @@ Two providers, both on free keys: **$0 actually paid**, all costs reported at th
 | `harbor_adapter/routed_pi.py` | Our Harbor agent: extends Harbor's built-in Pi agent to upload the plugin, load it with `--extension`, forward both provider keys and the router settings |
 | `tests/` | 86 offline tests (`node --test tests/*.test.ts`, Node ≥ 22.6) |
 | `scripts/results.py` | RESULTS.md figures and Best receipts, from run files only |
-| `runs/heldout/` | Harbor output for A, B and Best on the held-out ids |
+| `runs/heldout/` | Harbor output for A, B and Best on the held-out ids (Best trials also hold `receipt.json`) |
+| `traces/heldout/` | One JSONL record per Best decision on the held-out ids: engine inputs and output, policy rule, stay and switch estimates, reported usage, task outcome |
 | `traces/tuning/` | Router traces and results of the tuning runs (evidence for FAILURES and CLAIMS; not in RESULTS) |
 | `interim/` | The Week 1 interim: Sim Hours world and routing incidents |
 | `docker/` | A container for running Pi 1.8.0 in isolation |

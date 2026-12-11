@@ -1,0 +1,40 @@
+{
+  "fail_to_pass": {
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_pagination_with_float_numeric_key_in_exclusive_start_key": "PASSED"
+  },
+  "pass_to_pass": {
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_range_comparison": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_key_condition_expressions": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_returns_detached_items": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[string]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[number]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[binary]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[boolean]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[null]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[string_set]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[number_set]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[binary_set]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[list]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_dynamotype_deepcopy_all_types[map]": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_pagination": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_string_range": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_string_gsi_range": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_opposite_pk_order": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_string_gsi_range_and_empty_gsi_pk": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_string_gsi_range_and_empty_gsi_sk": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_numeric_range": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_lsi_pagination": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_lsi_pagination_with_numerical_local_range_key": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_with_range_key": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_sorted_query_with_numerical_sort_key": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_gsi_verify_negative_number_order": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::TestFilterExpression::test_query_filter": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::TestFilterExpression::test_query_filter_overlapping_expression_prefixes": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_query_gsi_pagination_with_string_gsi_range_no_sk": "PASSED",
+    "tests/test_dynamodb/test_dynamodb_query.py::test_key_condition_expression_with_brackets": "PASSED"
+  },
+  "fail_to_pass_ok": true,
+  "pass_to_pass_ok": true,
+  "resolved": true
+}

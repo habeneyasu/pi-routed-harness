@@ -1,0 +1,42 @@
+{
+  "task": "getmoto__moto-9727",
+  "reward": 1.0,
+  "calls": 22,
+  "switches": 1,
+  "rules_used": [
+    "floor.opening",
+    "no_switch.not_clean",
+    "stay.same_tier",
+    "step_down.clean_calls"
+  ],
+  "reference_cost_usd": 0.055847,
+  "actual_cost_usd": 0,
+  "cost_split_usd": {
+    "cached": 0.007002,
+    "uncached": 0.033756,
+    "output": 0.01509
+  },
+  "tokens": {
+    "input": 368408,
+    "cached": 233391,
+    "output": 6036
+  },
+  "by_model": {
+    "google/gemini-3.5-flash-lite": {
+      "calls": 21,
+      "input": 334661,
+      "cached": 233391,
+      "output": 6036,
+      "cost_usd": 0.052473
+    },
+    "google/gemini-2.5-flash-lite": {
+      "calls": 1,
+      "input": 33747,
+      "cached": 0,
+      "output": 0,
+      "cost_usd": 0.003375
+    }
+  },
+  "spacing_wait_s": 42.4,
+  "note": "Reference prices from plugin/pricing.json; all calls ran on free keys ($0 paid). Built by scripts/results.py from the router trace."
+}

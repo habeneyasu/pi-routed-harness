@@ -1,0 +1,33 @@
+{
+  "task": "gammapy__gammapy-6409",
+  "reward": 0.0,
+  "calls": 8,
+  "switches": 0,
+  "rules_used": [
+    "floor.opening",
+    "no_switch.not_clean"
+  ],
+  "reference_cost_usd": 0.019826,
+  "actual_cost_usd": 0,
+  "cost_split_usd": {
+    "cached": 0.002752,
+    "uncached": 0.011746,
+    "output": 0.005327
+  },
+  "tokens": {
+    "input": 130893,
+    "cached": 91738,
+    "output": 2131
+  },
+  "by_model": {
+    "google/gemini-3.5-flash-lite": {
+      "calls": 8,
+      "input": 130893,
+      "cached": 91738,
+      "output": 2131,
+      "cost_usd": 0.019826
+    }
+  },
+  "spacing_wait_s": 0.0,
+  "note": "Reference prices from plugin/pricing.json; all calls ran on free keys ($0 paid). Built by scripts/results.py from the router trace."
+}
