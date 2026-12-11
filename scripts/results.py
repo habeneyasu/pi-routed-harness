@@ -13,6 +13,9 @@ waits; Jev fallback share. Each Best trial also gets a receipt.json built from i
 
     python3 scripts/results.py runs/heldout [--heldout HELDOUT.md] [--write-receipts]
 
+--write-receipts also writes traces/heldout/<task>.jsonl: the Best trace with each decision's
+`outcome` filled from the verifier (reward, passed, ended_by_429).
+
 A number with no file behind it is not printed: a missing trace or usage shows as "n/a".
 """
 
@@ -161,15 +164,27 @@ def main() -> int:
 
     rows, per_task, notes = [], {}, []
     for config in configs:
-        trials = [trial_figures(p.parent) for p in sorted((args.runs / config).glob("*/result.json"))]
+        # A trial folder holds agent/ next to result.json; jobs may nest one level (A runs one job per day).
+        trials = [trial_figures(p.parent) for p in sorted((args.runs / config).rglob("result.json")) if (p.parent / "agent").is_dir()]
         if heldout is not None:
             outside = sorted({t["task"] for t in trials} - set(heldout))
             if outside:
                 notes.append(f"{config}: ignored {len(outside)} trial(s) not in HELDOUT.md: {', '.join(outside)}")
             trials = [t for t in trials if t["task"] in heldout]
         if config == "Best" and args.write_receipts:
+            out_dir = ROOT / "traces" / "heldout"
+            out_dir.mkdir(parents=True, exist_ok=True)
             for t in trials:
                 (ROOT / t["trial"] / "receipt.json").write_text(json.dumps(receipt(t), indent=2) + "\n")
+                # traces/: one record per Best decision, with the task outcome joined from the verifier.
+                outcome = {"reward": t["reward"], "passed": t["passed"], "ended_by_429": t["rate_limited"]}
+                lines = []
+                for f in sorted((ROOT / t["trial"] / "agent" / "pi" / "sessions").glob("router-trace*.jsonl")):
+                    for r in read_jsonl(f):
+                        if r.get("type") == "decision":
+                            r["outcome"] = outcome
+                        lines.append(json.dumps(r))
+                (out_dir / f"{t['task']}.jsonl").write_text("\n".join(lines) + "\n")
         missing = sorted(set(heldout) - {t["task"] for t in trials}) if heldout else []
         if missing:
             notes.append(f"{config}: not run on {len(missing)} held-out id(s): {', '.join(missing)}")

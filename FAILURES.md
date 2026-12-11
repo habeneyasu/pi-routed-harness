@@ -33,12 +33,4 @@ The predictions were frozen at the interim (2026-12-09). Outcome = 1 if **our pl
 
 ## 3. Known gaps
 
-| # | Gap | Effect on the results |
-|---|---|---|
-| **G1** | 429 retry and provider failover (the 413/429/503 table in SPEC §6.1) are not built. Spacing prevents most 429s; a daily-quota 429 still ends a task | A task ended by 429 is counted as failed and marked "fail (429)" by `scripts/results.py`, not as a model failure |
-| **G2** | The Jev engine is built and unit-tested but never run live (needs TypeSafe credentials) | Best runs the `rules` engine. The policy file does not change between engines (R2), but no live comparison exists |
-| **G3** | Sub-task routing (R4, the `delegate` tool) is not built | Routing is per call only |
-| **G4** | The `/route` command and the live receipt (R7) are not built in the plugin. `scripts/results.py --write-receipts` builds `receipt.json` for each Best trial from its trace instead | The engineer sees the receipt after the task, not during it |
-| **G5** | OpenRouter `:free` allows ~50 calls/day; one Nemotron task used 41 | Config A covers at most about one held-out task per day; ids not run are listed in RESULTS.md |
-| **G6** | Cache lifetime and minimum prefix for Nemotron are guesses (300 s, 1,024 tokens) | Switch-cost estimates involving `strong` may be off; every trace records reported usage next to the estimate |
-| **G7** | Effort changes are treated as cache-breaking from provider docs; not measured | No effort-only switches happened in tuning, so the question "is changing effort cheaper than changing model?" is unanswered |
+Moved to [KNOWN_GAPS.md](KNOWN_GAPS.md).
