@@ -1,23 +1,76 @@
 # pi-routed-harness
-An adaptive, cost-aware model-routing plugin for the Pi coding agent. Dynamically selects models and reasoning effort at call and sub-task levels, with policy-based controls, transparent routing decisions, cache-aware cost estimation, and evaluation on held-out SWE-rebench tasks to measure cost, latency, and task success.
 
-## Status
-Work in progress. The design is fixed in [SPEC.md](SPEC.md). The plugin itself is not built yet; `plugin/index.ts` is a placeholder that only records that it was loaded.
+A routing plugin for the [Pi](https://github.com/earendil-works/pi) coding agent. Before every LLM call it picks a model and reasoning effort. It prices each switch against the warm prompt cache, keeps the routing **policy** separate from the **engine** that suggests a model, and writes every decision to a trace with the rule that made it. It is evaluated on held-out SWE-rebench tasks against two pinned baselines.
 
-## Repository guide
-| Path | Contents |
+| Read this | For |
 |---|---|
-| [SPEC.md](SPEC.md) | What the plugin does, how each requirement is checked, the model pool, open questions |
-| [PREDICTIONS.md](PREDICTIONS.md) | Probability that the plugin causes each interim incident this week |
-| [interim/](interim/README.md) | The Week 1 interim: the Sim Hours world, four routing incidents, sources, admission and play records |
-| `plugin/` | The Pi extension (TypeScript) |
-| `harbor_adapter/` | `RoutedPi`, a Harbor agent that loads the plugin into each task container |
-| `docker/` | A container for running Pi 1.8.0 in isolation, plus a run script |
+| [RESULTS.md](RESULTS.md) | A, B and Best on the held-out tasks |
+| [DESIGN.md](DESIGN.md) | Engines, switch-cost model, what a switch loses, compaction, the next-call test |
+| [POLICY.md](POLICY.md) | Every routing rule in plain words (policy file: [`plugin/policy.yaml`](plugin/policy.yaml), v1.5) |
+| [CLAIMS.md](CLAIMS.md) · [FAILURES.md](FAILURES.md) · [PREDICTIONS.md](PREDICTIONS.md) | What we claim and how sure we are; what went wrong, known gaps, predictions scored |
+| [MEMO.md](MEMO.md) | One page for a decision-maker |
+| [SPEC.md](SPEC.md) | The full specification and change log |
 
-## Platform
-Pi `@earendil-works/pi-coding-agent` 1.8.0 · Harbor 0.28.0 · Docker. API keys are read from a local `.env` file, which is never committed.
+## Platform (pinned)
+
+Pi `@earendil-works/pi-coding-agent` **1.8.0** · Harbor **0.28.0** · Docker · Harbor agent adapter **`harbor_adapter.routed_pi:RoutedPi`**. Keys come from a local `.env` (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`), which is never committed.
+
+## Install the plugin into Pi 1.8.0 (one command)
+
+```bash
+npm install -g @earendil-works/pi-coding-agent@1.8.0 && (cd plugin && npm ci --ignore-scripts) && pi --extension ./plugin --model routed-harness/auto
+```
+
+This installs the pinned Pi and the plugin's one dependency (`yaml`), then starts Pi with the plugin loaded and the routed virtual model selected. Settings come from environment variables:
+- `ROUTER_ENGINE=rules|jev` picks the engine.
+- `ROUTER_PIN=<provider/id>` pins one model.
+- `ROUTER_OFF=1` turns routing off.
+
+## Run a configuration through Harbor on a list of task ids (one command)
+
+```bash
+PYTHONPATH=. harbor run -d swe-rebench/swe-rebench-leaderboard --agent harbor_adapter.routed_pi:RoutedPi -m routed-harness/auto --ak engine=rules --ak max_turns=40 --agent-setup-timeout-multiplier 3 -n 1 --env-file .env --yes -o runs/heldout --job-name Best $(grep -oE '[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+-[0-9]+' HELDOUT.md | sort -u | sed 's|^|-i swe-rebench/|')
+```
+
+That command runs **Best**. For the baselines, swap the `--ak engine=rules` and `--job-name Best` parts:
+- **A:** `--ak pin=openrouter/nvidia/nemotron-3-ultra-550b-a55b:free --job-name A`
+- **B:** `--ak pin=google/gemini-2.5-flash-lite --job-name B`
+
+`-n 1` runs one task at a time; the task list comes from `HELDOUT.md`. Then compute the figures and write each Best trial's `receipt.json`:
+
+```bash
+python3 scripts/results.py runs/heldout --heldout HELDOUT.md --write-receipts
+```
 
 ## Model pool
-Two providers, both free: Nemotron 3 Ultra through OpenRouter's `:free` endpoint (strong, configuration A), and Gemini `gemini-3.5-flash-lite` (mid) and `gemini-2.5-flash-lite` (cheap, configuration B) through Google's free tier. A and B are 5.0× apart in price on input and 5.4× on output (Pi 1.8.0 prices, checked 2026-12-11). Actual spend is $0; costs are reported at reference prices and labelled.
 
-**Known deviations from the brief:** configuration A is the strongest model in this pool rather than a frontier model, and OpenRouter's free limit (about 50 requests a day) may cap how many held-out tasks A can run. Both follow from the $0 rule. The reasons and their effect on the results are in [SPEC.md §3.1](SPEC.md).
+| Tier | Model | Provider | Input / cached / output, $ per 1M tokens |
+|---|---|---|---|
+| strong (A) | Nemotron 3 Ultra `:free` | OpenRouter | 0.50 / 0.10 / 2.15 |
+| mid | Gemini 3.5 Flash-Lite | Google | 0.30 / 0.03 / 2.50 |
+| cheap (B) | Gemini 2.5 Flash-Lite | Google | 0.10 / 0.01 / 0.40 |
+
+Two providers, both on free keys: **$0 actually paid**, all costs reported at these reference prices (Pi 1.8.0 catalog, checked 2026-12-11). A and B are 5.0× apart on input and 5.4× on output. The deviations from the brief are explained in [SPEC.md §3.1](SPEC.md):
+- A is the strongest model in this free pool, not a frontier model.
+- Requests are spaced to stay under free-tier limits.
+- A and B run through the same adapter, pinned.
+- OpenRouter's ~50 calls/day cap limits how many tasks A can run.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `plugin/` | The Pi extension. **All our own code**, except as credited below. `index.ts` (Pi wiring), `router.ts`, `policy.ts` + `policy.yaml`, `cost.ts` + `pricing.json`, `engines/`, `signals.ts`, `ratelimit.ts`, `usage.ts`, `trace.ts` |
+| `harbor_adapter/routed_pi.py` | Our Harbor agent: extends Harbor's built-in Pi agent to upload the plugin, load it with `--extension`, forward both provider keys and the router settings |
+| `tests/` | 86 offline tests (`node --test tests/*.test.ts`, Node ≥ 22.6) |
+| `scripts/results.py` | RESULTS.md figures and Best receipts, from run files only |
+| `runs/heldout/` | Harbor output for A, B and Best on the held-out ids |
+| `traces/tuning/` | Router traces and results of the tuning runs (evidence for FAILURES and CLAIMS; not in RESULTS) |
+| `interim/` | The Week 1 interim: Sim Hours world and routing incidents |
+| `docker/` | A container for running Pi 1.8.0 in isolation |
+
+## Credits
+
+- `plugin/engines/jev.ts` adapts the classifier call from Pi's example extension `examples/extensions/jev-router.ts` (Pi 1.8.0). The feature summary, call budget, reuse, timeout and fallback to `rules` are ours.
+- `harbor_adapter/routed_pi.py` subclasses Harbor's `harbor.agents.installed.pi.Pi`. Only the install step, the CLI flags and the options are ours.
+- No Pi source code is copied into this repository. Pi is installed from npm at run time.

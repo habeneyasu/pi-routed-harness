@@ -1,0 +1,5 @@
+FAILED tests/test_cleanup.py::test_cleanup_on_interrupt_during_git_clone - As...
+========================= 1 failed, 6 passed in 23.70s =========================
+Updated 1 path from 381a569
+SWE-rebench results:
+FAILED
