@@ -1,0 +1,133 @@
+{
+    "schema_version": 1,
+    "id": "ae1f8b13-9b69-49d0-95d1-8c53c0c4cd45",
+    "task_name": "swe-rebench/DiamondLightSource__mx-bluesky-1519",
+    "trial_name": "DiamondLightSource__mx-bluesky-1__bzTqTBd",
+    "trial_uri": "file:///home/haben/Project/pi-routed-harness/runs/smoke/smoke-best-1/DiamondLightSource__mx-bluesky-1__bzTqTBd",
+    "task_id": {
+        "org": "swe-rebench",
+        "name": "DiamondLightSource__mx-bluesky-1519",
+        "ref": "sha256:fc1d851970fa91b1361fc316ea926d1bc050106ee4153a85d642614db075926d"
+    },
+    "source": "swe-rebench/swe-rebench-leaderboard",
+    "task_checksum": "4d05c1f6c538318ce848a6c866c210b3302d3bda8847119026fee993681652a4",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "swe-rebench/DiamondLightSource__mx-bluesky-1519",
+            "ref": "sha256:fc1d851970fa91b1361fc316ea926d1bc050106ee4153a85d642614db075926d",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "swe-rebench/swe-rebench-leaderboard"
+        },
+        "trial_name": "DiamondLightSource__mx-bluesky-1__bzTqTBd",
+        "trials_dir": "runs/smoke/smoke-best-1",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": 3.0,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "harbor_adapter.routed_pi:RoutedPi",
+            "import_path": null,
+            "model_name": "routed-harness/auto",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "engine": "rules",
+                "max_turns": 40
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "eef89f62-1cd0-43ae-959a-60c206c3bc3c",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "pi",
+        "version": "1.8.0",
+        "model_info": {
+            "name": "routed-harness/auto",
+            "provider": null
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 1388,
+        "n_cache_tokens": 0,
+        "n_output_tokens": 1468,
+        "cost_usd": 0.0007260000000000001,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-11T12:17:38.147504Z",
+    "finished_at": "2026-12-11T12:29:28.069610Z",
+    "environment_setup": {
+        "started_at": "2026-12-11T12:17:38.153249Z",
+        "finished_at": "2026-12-11T12:23:54.622878Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-11T12:23:54.623448Z",
+        "finished_at": "2026-12-11T12:24:48.800280Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-11T12:24:48.802864Z",
+        "finished_at": "2026-12-11T12:29:07.227237Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-11T12:29:07.661509Z",
+        "finished_at": "2026-12-11T12:29:16.538040Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

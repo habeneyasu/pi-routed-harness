@@ -1,0 +1,35 @@
+{
+  "task": "copier-org__copier-2646",
+  "reward": 0.0,
+  "calls": 38,
+  "switches": 0,
+  "rules_used": [
+    "floor.opening",
+    "no_switch.not_clean",
+    "no_switch.payback",
+    "stay.same_tier"
+  ],
+  "reference_cost_usd": 0.052833,
+  "actual_cost_usd": 0,
+  "cost_split_usd": {
+    "cached": 0.014592,
+    "uncached": 0.033949,
+    "output": 0.004293
+  },
+  "tokens": {
+    "input": 599556,
+    "cached": 486393,
+    "output": 1717
+  },
+  "by_model": {
+    "google/gemini-3.5-flash-lite": {
+      "calls": 38,
+      "input": 599556,
+      "cached": 486393,
+      "output": 1717,
+      "cost_usd": 0.052833
+    }
+  },
+  "spacing_wait_s": 82.9,
+  "note": "Reference prices from plugin/pricing.json; all calls ran on free keys ($0 paid). Built by scripts/results.py from the router trace."
+}

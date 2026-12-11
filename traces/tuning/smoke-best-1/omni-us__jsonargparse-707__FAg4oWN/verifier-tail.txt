@@ -1,0 +1,5 @@
+FAILED jsonargparse_tests/test_signatures.py::test_add_class_and_action_parser
+=================== 1 failed, 38 passed, 1 skipped in 0.19s ====================
+Updated 1 path from 5a0a962
+SWE-rebench results:
+FAILED

@@ -1,0 +1,5 @@
+  loop.close()
+RuntimeWarning: Enable tracemalloc to get the object allocation traceback
+Updated 1 path from 895d743095
+SWE-rebench results:
+FAILED

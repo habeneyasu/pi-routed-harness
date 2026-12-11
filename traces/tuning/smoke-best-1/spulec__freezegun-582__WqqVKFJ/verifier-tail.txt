@@ -1,0 +1,5 @@
+FAILED tests/test_class_decorator.py::test_freezegun_decorator_first_parametrize_second[b]
+========================= 5 failed, 5 passed in 0.17s ==========================
+Updated 1 path from bf4e6fd
+SWE-rebench results:
+FAILED
