@@ -7,7 +7,7 @@ A routing plugin for the [Pi](https://github.com/earendil-works/pi) coding agent
 | [RESULTS.md](RESULTS.md) | A, B and Best on the held-out tasks |
 | [DESIGN.md](DESIGN.md) | Engines, switch-cost model, what a switch loses, compaction, the next-call test |
 | [POLICY.md](POLICY.md) | Every routing rule in plain words (policy file: [`plugin/policy.yaml`](plugin/policy.yaml), v1.5) |
-| [CLAIMS.md](CLAIMS.md) · [FAILURES.md](FAILURES.md) · [PREDICTIONS.md](PREDICTIONS.md) | What we claim and how sure we are; what went wrong, known gaps, predictions scored |
+| [CLAIMS.md](CLAIMS.md) · [FAILURES.md](FAILURES.md) · [KNOWN_GAPS.md](KNOWN_GAPS.md) · [PREDICTIONS.md](PREDICTIONS.md) | What we claim and how sure we are; what went wrong, known gaps, predictions scored |
 | [MEMO.md](MEMO.md) | One page for a decision-maker |
 | [SPEC.md](SPEC.md) | The full specification and change log |
 
