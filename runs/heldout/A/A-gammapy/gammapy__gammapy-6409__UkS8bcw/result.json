@@ -1,0 +1,133 @@
+{
+    "schema_version": 1,
+    "id": "b701e6fd-12fb-4e92-b2a7-43e28389cd6f",
+    "task_name": "swe-rebench/gammapy__gammapy-6409",
+    "trial_name": "gammapy__gammapy-6409__UkS8bcw",
+    "trial_uri": "file:///home/haben/Project/pi-routed-harness/runs/heldout/A/A-gammapy/gammapy__gammapy-6409__UkS8bcw",
+    "task_id": {
+        "org": "swe-rebench",
+        "name": "gammapy__gammapy-6409",
+        "ref": "sha256:16f00ca2baed28e80acce10ea0132f97860bcf591b47a8aaf584794df32d4456"
+    },
+    "source": "swe-rebench/swe-rebench-leaderboard",
+    "task_checksum": "b47c3f95fb2bc077aec901e2bcd112de4c4cb98baf36a17863f4f850837bd665",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "swe-rebench/gammapy__gammapy-6409",
+            "ref": "sha256:16f00ca2baed28e80acce10ea0132f97860bcf591b47a8aaf584794df32d4456",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "swe-rebench/swe-rebench-leaderboard"
+        },
+        "trial_name": "gammapy__gammapy-6409__UkS8bcw",
+        "trials_dir": "runs/heldout/A/A-gammapy",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": 3.0,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "harbor_adapter.routed_pi:RoutedPi",
+            "import_path": null,
+            "model_name": "routed-harness/auto",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "pin": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+                "max_turns": 40
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "453c4bec-a4d5-425e-902a-f4dc1655fb70",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "pi",
+        "version": "1.8.0",
+        "model_info": {
+            "name": "routed-harness/auto",
+            "provider": null
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 1063355,
+        "n_cache_tokens": 933792,
+        "n_output_tokens": 7010,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-11T20:09:46.747263Z",
+    "finished_at": "2026-12-11T20:15:00.367317Z",
+    "environment_setup": {
+        "started_at": "2026-12-11T20:09:46.754995Z",
+        "finished_at": "2026-12-11T20:09:49.654294Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-11T20:09:49.654332Z",
+        "finished_at": "2026-12-11T20:10:25.168141Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-11T20:10:25.168395Z",
+        "finished_at": "2026-12-11T20:14:46.253159Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-11T20:14:46.465446Z",
+        "finished_at": "2026-12-11T20:14:49.668403Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}
