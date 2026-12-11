@@ -7,7 +7,7 @@ import { activeFloor, decide, globToRegExp, loadPolicy, type PolicyInput, valida
 const pricing: Pricing = JSON.parse(readFileSync(new URL("../plugin/pricing.json", import.meta.url), "utf8"));
 const policy = loadPolicy(new URL("../plugin/policy.yaml", import.meta.url).pathname);
 
-const STRONG = "google/gemini-3.8-flash";
+const STRONG = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free";
 const MID = "google/gemini-3.5-flash-lite";
 const CHEAP = "google/gemini-2.5-flash-lite";
 /** All pool models hold 1M tokens; window tests pretend the strong model holds 272K, as a smaller model would. */
@@ -53,7 +53,7 @@ function input(over: Partial<PolicyInput> = {}): PolicyInput {
 const adversarialCheap = { model: CHEAP, effort: "low" as const, confidence: 0.99, rationale: "always cheap" };
 
 test("the repository's policy.yaml loads and validates", () => {
-	assert.equal(policy.version, "1.1");
+	assert.equal(policy.version, "1.2");
 	assert.equal(policy.allowed_models.strong, STRONG);
 });
 

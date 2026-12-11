@@ -7,9 +7,9 @@ This page explains, in plain words, how the router picks a model for each step o
 |---|---|---|
 | cheap | `google/gemini-2.5-flash-lite` | 0.10 / 0.40 |
 | mid | `google/gemini-3.5-flash-lite` | 0.30 / 2.50 |
-| strong | `google/gemini-3.8-flash` | 0.75 / 3.75 |
+| strong | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | 0.50 / 2.15 |
 
-All three are Google models on the Gemini free tier, so these are list prices; nothing is actually paid. Using one provider is a known deviation from the brief (see `SPEC.md` §3.1).
+Two providers: `strong` runs on OpenRouter's free endpoint, `cheap` and `mid` on Google's Gemini free tier. These are reference prices; nothing is actually paid (see `SPEC.md` §3). A move between `strong` and another tier changes provider, so the cache and reasoning are lost.
 
 ## Who decides
 1. An **engine** gives *advice*: a model, a reasoning effort and how confident it is.
@@ -19,7 +19,7 @@ All three are Google models on the Gemini free tier, so these are list prices; n
 
 | Rule id | Plain-language rule |
 |---|---|
-| `no_switch.off` | **Routing off.** With `/route off` or `ROUTER_OFF=1`, every call uses `google/gemini-3.8-flash`, the same single model as configuration A. |
+| `no_switch.off` | **Routing off.** With `/route off` or `ROUTER_OFF=1`, every call uses `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, the same single model as configuration A. |
 | `direct.tier` | **Summaries.** When Pi summarises a long conversation (compaction), the summary is written by the `mid` model, or by `strong` if sensitive code is involved. |
 | `direct.window_fit` | **Summaries must fit.** If that model cannot hold the conversation, the cheapest model that can hold it writes the summary instead, even if that is below a floor (the only exception to floors; with today's three models it cannot happen, since all hold 1M tokens). If no model can hold it, the cheapest model is used. |
 | `no_switch.sticky_retry` | **Retries stay put.** A failed call is retried on the same model, unless the error says the conversation was too long or the provider was overloaded. |
