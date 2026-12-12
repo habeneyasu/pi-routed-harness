@@ -19,6 +19,6 @@
   - On free API keys, routing waited 193 s across the 3 tasks to stay under Google's limits.
   - Its cache hit rate was lower: 75% against 87%.
 
-**What an engineer will see.** Every call leaves one line in a trace: which model, which rule chose it, the estimated cost of staying versus switching, and what a switch gave up (reasoning, cache). After each task, `receipt.json` shows the models used, spend and switches. A live `/route` command is not built yet ([KNOWN_GAPS.md](KNOWN_GAPS.md)).
+**What an engineer will see.** Every call leaves one line in a trace: which model, which rule chose it, the estimated cost of staying versus switching, and what a switch gave up (reasoning, cache). Typing `/route` explains the last calls in plain words: which model, which rule chose it, and the cost of staying versus switching. At the end of each task a receipt shows the models used, the spend, the switches, and what the same tokens would have cost on the strong model alone.
 
-**How to turn it off.** Start Pi with a fixed model instead of `routed-harness/auto`, or set `ROUTER_OFF=1`, which pins one model. The plugin keeps no state outside its trace files, so turning it off changes nothing else.
+**How to turn it off.** Type `/route off` (or `/route pin <model>`) to send every call to one model, and `/route on` to resume. Or start Pi with a fixed model instead of `routed-harness/auto`, or set `ROUTER_OFF=1`. The plugin keeps no state outside its trace files, so turning it off changes nothing else.

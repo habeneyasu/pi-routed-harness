@@ -11,7 +11,7 @@
  * This file only translates Pi's types; it never changes Pi's context or requests (R5).
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -21,6 +21,7 @@ import { createEngine } from "./engines/index.ts";
 import type { Classify } from "./engines/jev.ts";
 import { type Effort, loadPolicy } from "./policy.ts";
 import { Router } from "./router.ts";
+import { buildReceipt, explainDecision, formatReceipt } from "./explain.ts";
 import { fileSink, TRACE_FILE, TraceWriter } from "./trace.ts";
 
 export const PLUGIN_NAME = "pi-routed-harness";
@@ -49,6 +50,7 @@ export default function (pi: ExtensionAPI) {
 	if (pinModel && !pricing.models[pinModel]) throw new Error(`ROUTER_PIN ${pinModel} is not in pricing.json`);
 
 	let router: Router | undefined;
+	let receiptPath: string | undefined;
 	let latestCtx: ExtensionContext | undefined;
 
 	// Jev is Pi's hosted classifier (see Pi's examples/extensions/jev-router.ts).
@@ -64,6 +66,7 @@ export default function (pi: ExtensionAPI) {
 		const session = ctx.sessionManager.getSessionId();
 		const dir = ctx.sessionManager.getSessionDir() ?? join(ctx.cwd, ".pi-router");
 		const trace = new TraceWriter(fileSink(join(dir, TRACE_FILE.replace(".jsonl", `-${session}.jsonl`))));
+		receiptPath = join(dir, `receipt-${session}.json`);
 		trace.loaded({
 			type: "plugin_loaded",
 			ts: new Date().toISOString(),
@@ -140,8 +143,47 @@ export default function (pi: ExtensionAPI) {
 		router?.onCompaction();
 	});
 
-	pi.on("agent_settled", async () => {
-		router?.finish();
+	// Live end-of-task receipt (R7): written next to the trace and shown to the engineer.
+	pi.on("agent_settled", async (_event, ctx) => {
+		if (!router) return;
+		router.finish();
+		const receipt = buildReceipt(router.decisions, pricing, policy);
+		if (receiptPath) writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+		try {
+			ctx.ui.notify(formatReceipt(receipt), "info");
+		} catch {
+			// no UI in --print mode; the file is the receipt
+		}
+	});
+
+	// `/route`: explain recent decisions; pin to one model, switch routing off or on; show the receipt.
+	pi.registerCommand("route", {
+		description: "Explain routing: /route [n] | /route receipt | /route pin [provider/model] | /route off | /route on",
+		handler: async (args, ctx) => {
+			const [cmd = "", arg] = args.trim().split(/\s+/);
+			if (!router) return ctx.ui.notify("No routing decisions yet in this session.", "info");
+			if (cmd === "receipt") return ctx.ui.notify(formatReceipt(buildReceipt(router.decisions, pricing, policy)), "info");
+			if (cmd === "pin") {
+				const model = arg || policy.off_model;
+				if (!pricing.models[model]) return ctx.ui.notify(`Unknown model ${model}; choose one of: ${Object.keys(pricing.models).join(", ")}`, "error");
+				router.setPin(model);
+				return ctx.ui.notify(`Pinned: every call now goes to ${model}. /route on resumes routing.`, "info");
+			}
+			if (cmd === "off") {
+				router.setPin(undefined);
+				router.setRoutingOff(true);
+				return ctx.ui.notify(`Routing off: every call now goes to ${policy.off_model}. /route on resumes routing.`, "info");
+			}
+			if (cmd === "on") {
+				router.setPin(undefined);
+				router.setRoutingOff(false);
+				return ctx.ui.notify(`Routing on (${engineId} engine).`, "info");
+			}
+			const n = Number.parseInt(cmd, 10) || 3;
+			const recent = router.decisions.slice(-n);
+			const body = recent.length ? recent.map((d) => explainDecision(d, pricing)).join("\n") : "No calls routed yet.";
+			ctx.ui.notify(`Mode: ${router.mode}.\n${body}`, "info");
+		},
 	});
 
 	pi.on("session_shutdown", async () => {

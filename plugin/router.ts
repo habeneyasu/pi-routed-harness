@@ -81,6 +81,20 @@ export class Router {
 		);
 	}
 
+	/** `/route pin <model>` (undefined to unpin): every later call goes to that model. */
+	setPin(model: string | undefined): void {
+		this.d.pinModel = model;
+	}
+
+	/** `/route off` (true) and `/route on` (false). Off pins the policy's off_model (configuration A). */
+	setRoutingOff(off: boolean): void {
+		this.d.routingOff = off;
+	}
+
+	get mode(): string {
+		return this.d.pinModel ? `pinned to ${this.d.pinModel}` : this.d.routingOff ? `off (${this.d.policy.off_model})` : `routing (${this.d.engine.id})`;
+	}
+
 	/** Decide the model and effort for the next request, and hold its trace line. */
 	async route(c: RouteCall): Promise<Decision> {
 		const { policy, pricing } = this.d;
