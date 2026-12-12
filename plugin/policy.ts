@@ -236,7 +236,7 @@ export function decide(policy: Policy, input: PolicyInput): Decision {
 
 	// Pinned (configs A and B): one model for the whole task; never a model change.
 	if (input.pinModel) {
-		return { model: input.pinModel, effort: "default", rule: "no_switch.pinned", switched: false, notes };
+		return { model: input.pinModel, effort: "default", rule: "no_switch.pinned", switched: !!input.current && input.current.model !== input.pinModel, notes };
 	}
 
 	// Routing off: always the single pinned model.

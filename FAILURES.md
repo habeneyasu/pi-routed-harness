@@ -35,6 +35,18 @@ The predictions were frozen at the interim (2026-12-09). Outcome = 1 if **our pl
 | **F12** | Held-out: Best's only switch lost money. On moto, call 22, it stepped down to `cheap` because the payback (2.3 calls) was below the 9 calls expected to remain. The task ended on that call, so no later call repaid the extra ≈$0.002 | `traces/heldout/getmoto__moto-9727.jsonl` | `expected_calls_per_task: 30` is a fixed guess; moto ended at 22 | No. Fix: estimate remaining calls from the session (e.g., stop stepping down once the model has started reporting) |
 | **F13** | Held-out: every A task and Best on graphistry used all 40 turns (41 calls, `aborted`) | `runs/heldout/A/`, `runs/heldout/Best/graphistry*` | Turn cap, the same for all configs | No; A's moto pass came at the cap |
 
+## Failures against the predictions
+
+| Failure | Matching prediction | Why it was or wasn't predicted |
+|---|---|---|
+| F1, F11 cheap model chats and quits | none | Out of the predictions' scope: they covered faults *the plugin* causes (usage mapping, engine identity, floors), and this is model behaviour. It became a plugin decision once we saw it: the opening floor |
+| F2, F3 free-tier 429s | none | Out of scope: provider limits, not plugin logic. The free-tier pool was chosen on 2026-12-10/11, after the predictions were frozen (2026-12-09), when the pool was still paid |
+| F5, F13 turn limit | none | Harness setting, the same for every config |
+| F6 provider overload (503, timeouts) | none | Provider behaviour; Pi retries it |
+| F7, F12 rare switches; the one switch lost money | closest: I1 (wrong cost figures) | Not the same fault: I1 was about *reading* usage wrongly, which did not happen. F12 is an *assumption* in the estimate (30 calls per task). We did not predict errors in the cost model's assumptions, and should have |
+| F10 estimate drift | closest: I1 | As above: usage is read correctly; the estimate's simplifications cause the drift |
+| F4, F8 operator and adapter errors | none | Harness setup, outside the plugin |
+
 ## 3. Known gaps
 
 Moved to [KNOWN_GAPS.md](KNOWN_GAPS.md).

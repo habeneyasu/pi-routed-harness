@@ -26,6 +26,13 @@ This installs the pinned Pi and the plugin's one dependency (`yaml`), then start
 - `ROUTER_PIN=<provider/id>` pins one model.
 - `ROUTER_OFF=1` turns routing off.
 
+Inside Pi:
+- `/route [n]` explains the last *n* decisions in plain words: model, rule, engine advice, the cost of staying versus switching.
+- `/route receipt` shows spend so far, and what the same tokens would cost pinned to A.
+- `/route pin [provider/model]` sends every call to one model; `/route off` pins to A's model; `/route on` resumes routing.
+
+At the end of each task the receipt is written to `receipt-<session>.json` next to the trace.
+
 ## Run a configuration through Harbor on a list of task ids (one command)
 
 ```bash
@@ -62,9 +69,9 @@ Two providers, both on free keys: **$0 actually paid**, all costs reported at th
 
 | Path | What |
 |---|---|
-| `plugin/` | The Pi extension. **All our own code**, except as credited below. `index.ts` (Pi wiring), `router.ts`, `policy.ts` + `policy.yaml`, `cost.ts` + `pricing.json`, `engines/`, `signals.ts`, `ratelimit.ts`, `usage.ts`, `trace.ts` |
+| `plugin/` | The Pi extension. **All our own code**, except as credited below. `index.ts` (Pi wiring), `router.ts`, `policy.ts` + `policy.yaml`, `cost.ts` + `pricing.json`, `engines/`, `signals.ts`, `ratelimit.ts`, `usage.ts`, `trace.ts`, `explain.ts` (`/route` and the receipt) |
 | `harbor_adapter/routed_pi.py` | Our Harbor agent: extends Harbor's built-in Pi agent to upload the plugin, load it with `--extension`, forward both provider keys and the router settings |
-| `tests/` | 86 offline tests (`node --test tests/*.test.ts`, Node ≥ 22.6) |
+| `tests/` | 90 offline tests (`node --test tests/*.test.ts`, Node ≥ 22.6) |
 | `scripts/results.py` | RESULTS.md figures and Best receipts, from run files only |
 | `runs/heldout/` | Harbor output for A, B and Best on the held-out ids (Best trials also hold `receipt.json`) |
 | `traces/heldout/` | One JSONL record per Best decision on the held-out ids: engine inputs and output, policy rule, stay and switch estimates, reported usage, task outcome |
